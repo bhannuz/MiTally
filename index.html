@@ -24,6 +24,9 @@ input,select{font:inherit;background:var(--card);color:var(--ink);border:1px sol
 #donut{width:200px;height:200px;border-radius:50%;margin:12px auto;background:#24384f;-webkit-mask:radial-gradient(transparent 58%,#000 59%);mask:radial-gradient(transparent 58%,#000 59%)}
 #cats button{display:flex;justify-content:space-between;gap:8px;width:100%;margin-bottom:6px;background:var(--card);color:var(--ink);border-left:8px solid;border-radius:8px;font-weight:400}
 li select{display:block;margin-top:8px}
+details{background:var(--card);border-radius:12px;margin-bottom:8px;padding:0 12px}
+summary{cursor:pointer;padding:14px 0;font-weight:600}
+details li{background:var(--bg)}
 ul{list-style:none;padding:0;display:grid;gap:8px}
 li{background:var(--card);border-radius:12px;padding:14px;overflow-wrap:anywhere}
 small{color:var(--mute);overflow-wrap:anywhere}
@@ -51,7 +54,7 @@ small{color:var(--mute);overflow-wrap:anywhere}
     <div id="donut" role="img" aria-label="Spending by category"></div>
     <div id="cats"></div>
     <h2 id="listTitle">Messages</h2>
-    <ul id="list"></ul>
+    <div id="list"></div>
     <small id="uid"></small>
   </section>
 </main>
@@ -121,7 +124,9 @@ function render() {
         .filter(t => monthKey(t.date) === $("month").value);
   $("listTitle").textContent = picked ? picked + " expenses" : "Messages";
   $("status").textContent = rows.length ? "" : "No messages in this month.";
-  $("list").replaceChildren(...[...rows].reverse().map(t => {
+  const open = new Set([...document.querySelectorAll("#list details[open]")].map(d => d.dataset.type));
+  const groups = [["income", "Credited"], ["expense", "Debited"], ["invest", "Investments"], ["other", "Not counted"]];
+  const item = t => {
     const li = el("li", t.text);
     if (parseMessage(t.text)?.type === "expense") {
       const s = el("select", "");
@@ -133,6 +138,17 @@ function render() {
       li.append(s);
     }
     return li;
+  };
+  $("list").replaceChildren(...groups.flatMap(([type, title]) => {
+    const items = [...rows].reverse().filter(t => (parseMessage(t.text)?.type || "other") === type);
+    if (!items.length) return [];
+    const box = el("details", "");
+    box.dataset.type = type;
+    box.open = open.has(type) || !!picked;
+    const ul = el("ul", "");
+    ul.append(...items.map(item));
+    box.append(el("summary", `${title} (${items.length})`), ul);
+    return [box];
   }));
 }
 
