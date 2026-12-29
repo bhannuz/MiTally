@@ -31,7 +31,6 @@ nav button{flex:1;max-width:220px}
 .track i.over{background:#fb923c}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 32px;align-items:start}
 .two>div{min-width:0}
-#donut{width:min(220px,60vw);aspect-ratio:1;border-radius:50%;margin:8px auto;background:var(--card);-webkit-mask:radial-gradient(transparent 56%,#000 57%);mask:radial-gradient(transparent 56%,#000 57%)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-bottom:6px;background:var(--card);border-radius:10px;padding:8px 12px;text-align:left}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;margin-right:8px}
 .chart{display:flex;align-items:flex-end;gap:4px;height:150px}
@@ -75,6 +74,32 @@ li span b{display:block;font-size:17px}
 .card::before{content:"";display:block;width:30px;height:6px;border-radius:3px;background:var(--c);margin-bottom:14px}
 .card span{display:block;color:var(--mute);font-size:14px}
 .card b{display:block;color:var(--c);font-size:clamp(18px,5.5vw,26px);overflow-wrap:anywhere}
+.seg{display:flex;gap:4px;width:max-content;max-width:100%;margin-bottom:8px;padding:4px;border-radius:14px;background:var(--card)}
+.seg button{background:none;padding:6px 16px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--lime)}
+.panel{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;min-width:0}
+.panel h2{margin:0 0 10px}
+.panel .row,.panel .tile{background:var(--bg)}
+.panel .row{padding:6px 10px;font-size:13px}
+.panel .seg{background:var(--bg)}
+#spent{display:block;font-size:clamp(26px,8vw,36px);line-height:1.2;color:#fb923c;overflow-wrap:anywhere}
+#compare{margin:0 0 12px;color:var(--mute);font-size:13px}
+#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-bottom:10px}
+#calendar small{text-align:center;font-size:11px}
+#calendar button{display:flex;flex-direction:column;align-items:center;justify-content:center;height:42px;padding:0;border-radius:8px;background:var(--bg);font-size:11px;line-height:1.25;color:var(--mute)}
+#calendar button b{color:var(--ink);font-size:11px;min-height:14px}
+#calendar button.today{box-shadow:inset 0 0 0 2px var(--lime)}
+#calendar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#calendar button[aria-pressed=true] b{color:var(--bg)}
+#calendar button:disabled{opacity:.35;cursor:default}
+#monthPanel{padding:0 14px}
+#monthPanel summary{display:list-item;font-size:15px;padding:12px 0}
+#monthPanel summary b{float:right;color:#fb923c}
+#monthPanel[open]{padding-bottom:6px}
+#dayList:not(:empty){margin-top:14px}
+.row>span{min-width:0;overflow-wrap:anywhere}
+.cat{flex-wrap:wrap;row-gap:4px}
+.cat .track{height:4px}
 </style>
 </head>
 <body>
@@ -90,11 +115,15 @@ li span b{display:block;font-size:17px}
     <button data-tab="home" aria-pressed="true">Home</button>
     <button data-tab="analytics" aria-pressed="false">Analytics</button>
   </nav>
-  <label id="monthBox">Month <input type="month" id="month"></label>
+  <div id="range" class="seg" role="group" aria-label="Show">
+    <button data-range="today" aria-pressed="true">Today</button>
+    <button data-range="month" aria-pressed="false">This month</button>
+  </div>
+  <label id="monthBox" hidden>Month <input type="month" id="month"></label>
 
   <section id="home">
     <div class="two">
-      <div><h2>This month</h2><div id="totals"></div></div>
+      <div><h2 id="homeTitle">Today</h2><div id="totals"></div></div>
       <div><h2>Messages</h2><div id="list"></div></div>
     </div>
   </section>
@@ -102,13 +131,24 @@ li span b{display:block;font-size:17px}
   <section id="analytics" hidden>
     <div id="overview" class="two">
       <div>
-        <h2>Spending by category</h2><div id="donut" role="img" aria-label="Spending by category"></div><div id="cats"></div>
-        <h2>By bank</h2><div id="banks" class="grid"></div>
-        <h2>By paid using</h2><div id="apps" class="grid"></div>
+        <details id="monthPanel" class="panel">
+          <summary><span id="monthName">Month</span> <b id="monthTotal"></b></summary>
+          <p id="compare"></p>
+          <div id="calendar"></div>
+        </details>
+        <div class="panel">
+          <h2 id="spentTitle">Today</h2><b id="spent"></b>
+          <div id="cats"></div><div id="dayList"></div>
+        </div>
       </div>
       <div>
-        <h2>Spending, last 6 months</h2><div id="trend" class="chart"></div><p id="compare"></p>
-        <h2>Top places</h2><div id="places"></div>
+        <div class="panel">
+          <div id="split" class="seg" role="group" aria-label="Split spending by">
+            <button data-split="banks" aria-pressed="true">By bank</button>
+            <button data-split="apps" aria-pressed="false">By paid using</button>
+          </div>
+          <div id="banks" class="grid"></div><div id="apps" class="grid" hidden></div>
+        </div>
         <p><button id="csv">Download CSV</button></p>
       </div>
     </div>
@@ -147,12 +187,13 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let entries = [], senders = {}, paths = {}, saved = {}, picked = "", editing = -1, draft, stops = [];
+let entries = [], senders = {}, paths = {}, saved = {}, picked = "", range = "today", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
 $("month").value = monthKey(new Date());
-$("month").onchange = () => { picked = ""; render(); };
+// day: 0 = today, -1 = whole month, otherwise a date in the chosen month
+$("month").onchange = () => { picked = ""; day = -1; render(); };
 
 const catList = () => saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" }));
 const names = () => catList().map(c => c.n);
@@ -175,6 +216,8 @@ const save = (path, value) => set(ref(db, "categories/" + path), value).catch(fa
 const group = (list, key) => list.reduce((o, t) => (o[key(t)] = (o[key(t)] || 0) + t.amount, o), {});
 const spends = date => monthList(entries, date).filter(t => t.type === "expense");
 const sum = list => list.reduce((a, t) => a + t.amount, 0);
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const short = n => n >= 1e5 ? +(n / 1e5).toFixed(1) + "L" : n >= 1e3 ? +(n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 
 function bar(share, over) {
   const track = el("span", "", "track"), fill = el("i", "", over ? "over" : "");
@@ -239,7 +282,12 @@ function message(t) {
 }
 
 function renderHome() {
-  const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, month()), t => t.type) };
+  const today = range === "today", now = new Date(), shown = today ? now : month();
+  const inRange = t => !today || sameDay(t.date, now);
+  $("monthBox").hidden = $("analytics").hidden && today;
+  $("range").hidden = $("home").hidden;
+  $("homeTitle").textContent = today ? "Today" : monthKey(shown) === monthKey(now) ? "This month" : shown.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, shown).filter(inRange), t => t.type) };
   $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"], ["Left", all.income - all.expense - all.invest, "#fff"]].map(([n, v, color]) => {
     const tile = el("div", "", "card");
     tile.style.setProperty("--c", color);
@@ -247,18 +295,24 @@ function renderHome() {
     return tile;
   }));
   const open = new Set([...document.querySelectorAll("#list details[open]")].map(d => d.dataset.key));
+  const closed = new Set([...document.querySelectorAll("#list details:not([open])")].map(d => d.dataset.key));
   const fold = (key, label, children) => {
     const d = el("details");
     d.dataset.key = key;
-    d.open = open.has(key);
+    d.open = today ? !closed.has(key) : open.has(key);
     d.append(el("summary", label), ...children);
     return d;
   };
   const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
-    .filter(t => monthKey(t.date) === monthKey(month())).reverse();
+    .filter(t => monthKey(t.date) === monthKey(shown) && inRange(t)).reverse();
   $("list").replaceChildren(...[["income", "Credited"], ["expense", "Debited"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
     const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
+    if (today) {
+      const ul = el("ul");
+      ul.append(...items.map(message));
+      return [fold(type, `${title} (${items.length})`, [ul])];
+    }
     const days = new Map();
     for (const t of items) {
       const day = t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", weekday: "short" });
@@ -270,38 +324,37 @@ function renderHome() {
       return fold(type + day, `${day} (${list.length})`, [ul]);
     }))];
   }));
-  if (!rows.length) $("list").append(el("p", "No messages in this month."));
+  if (!rows.length) $("list").append(el("p", today ? "No messages yet today. Choose This month to see earlier ones." : "No messages in this month."));
 }
 
 function renderAnalytics() {
-  const now = month(), list = spends(now), total = sum(list);
+  const now = month(), all = spends(now), today = new Date();
+  const current = monthKey(now) === monthKey(today);
+  // Everything under the calendar follows the chosen day, or the whole month
+  const selected = day > 0 ? day : day === 0 && current ? today.getDate() : 0;
+  const list = selected ? all.filter(t => t.date.getDate() === selected) : all, total = sum(list);
   const byCat = group(list, categoryOf);
-  let start = 0;
-  const slices = [];
-  $("cats").replaceChildren(...names().filter(n => byCat[n]).map(n => {
-    slices.push(`${colorOf(n)} ${start}% ${start += byCat[n] / total * 100}%`);
-    const b = row(n, `${money(byCat[n])} (${Math.round(byCat[n] / total * 100)}%)`, colorOf(n));
-    const button = el("button", "", "row");
-    button.append(...b.childNodes);
+  renderDays(now, all, selected);
+  const date = new Date(now.getFullYear(), now.getMonth(), selected || 1);
+  $("spentTitle").textContent = !selected ? now.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+    : (sameDay(date, today) ? "Today, " : "") + date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  $("spent").textContent = money(total);
+  $("dayList").replaceChildren(...(selected ? [...list].reverse() : []).map(t => row(merchant(t.text) || categoryOf(t), money(t.amount), colorOf(categoryOf(t)))));
+  $("cats").replaceChildren(...Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([n, v]) => {
+    const button = el("button", "", "row cat"), fill = bar(v / total);
+    fill.firstChild.style.background = colorOf(n);
+    button.append(...row(n, `${money(v)} (${Math.round(v / total * 100)}%)`, colorOf(n)).childNodes, fill);
     button.onclick = () => { picked = n; render(); };
     return button;
   }));
-  $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "var(--card)";
+  if (!list.length) $("cats").append(el("p", selected ? "No spending on this day." : "No spending in this month."));
   tiles("banks", group(list, bankName));
   tiles("apps", group(list, t => viaOf(t) || "Not known"));
-
-  const months = [5, 4, 3, 2, 1, 0].map(i => new Date(now.getFullYear(), now.getMonth() - i, 1));
-  const values = months.map(d => sum(spends(d)));
-  chart("trend", months.map((d, i) => [d.toLocaleString("en-IN", { month: "short" }), values[i], i === 5]));
-  const diff = values[5] - values[4];
-  $("compare").textContent = values[4] ? `${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the month before` : "No spending recorded the month before.";
-  const places = group(list, t => merchant(t.text) || "unknown");
-  $("places").replaceChildren(...Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => row(n, money(v))));
 
   $("overview").hidden = !!picked;
   $("detail").hidden = !picked;
   if (!picked) return;
-  const items = list.filter(t => categoryOf(t) === picked), spent = sum(items);
+  const items = all.filter(t => categoryOf(t) === picked), spent = sum(items);
   const limit = Number(catList().find(c => c.n === picked)?.b) || 0;
   $("detailTitle").textContent = picked;
   $("budget").replaceChildren(el("span", limit ? `Spent ${money(spent)} of ${money(limit)} budget` : `Spent ${money(spent)}. Set a budget in your profile.`));
@@ -309,7 +362,40 @@ function renderAnalytics() {
   const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const byDay = group(items, t => t.date.getDate());
   chart("daily", Array.from({ length }, (_, i) => [(i % 5 ? "\u00a0" : String(i + 1)), byDay[i + 1] || 0, true]));
-  $("txns").replaceChildren(...[...items].reverse().map(message));
+  $("txns").replaceChildren(...list.filter(t => categoryOf(t) === picked).reverse().map(message));
+}
+
+// Month total and a calendar of daily spending, folded away until asked for
+function renderDays(now, list, selected) {
+  const today = new Date(), current = monthKey(now) === monthKey(today), total = sum(list);
+  const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const byDay = group(list, t => t.date.getDate()), max = Math.max(...Object.values(byDay), 1);
+  const passed = current ? today.getDate() : length;
+
+  // A month still running is compared with the same number of days last month
+  const before = spends(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const earlier = sum(current ? before.filter(t => t.date.getDate() <= passed) : before);
+  const diff = total - earlier;
+  $("monthName").textContent = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  $("monthTotal").textContent = money(total);
+  $("compare").textContent = `${money(total / passed)} a day. ` + (earlier ? `${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${current ? "this time last month" : "the month before"}.` : "Nothing to compare from the month before.");
+
+  const blanks = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7;
+  $("calendar").replaceChildren(
+    ...["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => el("small", d)),
+    ...Array.from({ length: blanks }, () => el("span")),
+    ...Array.from({ length }, (_, i) => {
+      const n = i + 1, value = byDay[n] || 0;
+      const cell = el("button", String(n), current && n === today.getDate() ? "today" : "");
+      cell.append(el("b", value ? short(value) : ""));
+      cell.disabled = new Date(now.getFullYear(), now.getMonth(), n) > today;
+      cell.setAttribute("aria-pressed", n === selected);
+      cell.setAttribute("aria-label", `${n} ${now.toLocaleDateString("en-IN", { month: "long" })}, spent ${money(value)}`);
+      if (value && n !== selected) cell.style.background = `rgba(251,146,60,${0.15 + 0.4 * value / max})`;
+      // Tapping the chosen date again goes back to the whole month
+      cell.onclick = () => { day = n === selected ? -1 : n; render(); };
+      return cell;
+    }));
 }
 
 function renderEditor() {
@@ -372,10 +458,32 @@ function renderEditor() {
 
 function render() { renderHome(); renderAnalytics(); }
 
+document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#range button").forEach(o => o.setAttribute("aria-pressed", o === b));
+  range = b.dataset.range;
+  // Both buttons start from the current month; earlier months come from the picker
+  $("month").value = monthKey(new Date());
+  day = 0;
+  $("list").replaceChildren();
+  render();
+});
+$("monthPanel").querySelector("summary").onclick = () => {
+  day = $("monthPanel").open ? 0 : -1; // the panel has not toggled yet
+  render();
+};
+document.querySelectorAll("#split button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#split button").forEach(o => o.setAttribute("aria-pressed", o === b));
+  for (const id of ["banks", "apps"]) $(id).hidden = id !== b.dataset.split;
+});
+// "Today" moves on if the app was left open overnight
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
-  picked = "";
+  picked = ""; day = 0;
+  $("monthPanel").open = false;
+  // Analytics always opens on today
+  if (b.dataset.tab === "analytics") $("month").value = monthKey(new Date());
   render();
 });
 $("profile").onclick = () => $("drawer").showModal();
@@ -419,7 +527,7 @@ $("auth").onclick = () =>
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
-  entries = []; saved = {}; picked = ""; editing = -1;
+  entries = []; saved = {}; picked = ""; day = 0; editing = -1;
   render();
   $("editor").replaceChildren();
   showUser(user);
