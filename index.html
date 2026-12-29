@@ -96,10 +96,13 @@ li span b{display:block;font-size:17px}
 #monthPanel summary{display:list-item;font-size:15px;padding:12px 0}
 #monthPanel summary b{float:right;color:#fb923c}
 #monthPanel[open]{padding-bottom:6px}
-#dayList:not(:empty){margin-top:14px}
 .row>span{min-width:0;overflow-wrap:anywhere}
 .cat{flex-wrap:wrap;row-gap:4px}
 .cat .track{height:4px}
+li{position:relative}
+li b{padding-right:34px}
+li .del{position:absolute;grid-area:auto;top:6px;right:6px;display:grid;place-items:center;width:30px;height:30px;padding:0;background:none;color:var(--mute)}
+li .del.sure{background:#dc2626;color:#fff}
 </style>
 </head>
 <body>
@@ -138,7 +141,7 @@ li span b{display:block;font-size:17px}
         </details>
         <div class="panel">
           <h2 id="spentTitle">Today</h2><b id="spent"></b>
-          <div id="cats"></div><div id="dayList"></div>
+          <div id="cats"></div>
         </div>
       </div>
       <div>
@@ -250,6 +253,25 @@ function row(label, value, color) {
   return r;
 }
 
+// Icon-only delete. Deleting is permanent, so the first tap only asks
+function trash(t) {
+  const button = el("button", "", "del");
+  const icon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  const reset = () => { button.innerHTML = icon; button.classList.remove("sure"); button.title = "Delete"; button.setAttribute("aria-label", "Delete"); };
+  reset();
+  button.onclick = () => {
+    if (!button.classList.contains("sure")) {
+      button.classList.add("sure");
+      button.title = "Tap again to delete";
+      button.setAttribute("aria-label", "Tap again to delete");
+      return;
+    }
+    set(ref(db, paths[t.id]), null).catch(() => $("status").textContent = "Not deleted. Check the database rules.");
+  };
+  button.onblur = reset;
+  return button;
+}
+
 function message(t) {
   const li = el("li");
   const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
@@ -267,7 +289,8 @@ function message(t) {
     };
     li.append(el("small", skipReason(t.text)), del);
   }
-  if (parseMessage(t.text)?.type !== "expense") return li;
+  if (info?.type === "income" || info?.type === "expense") li.append(trash(t));
+  if (info?.type !== "expense") return li;
   const cat = el("select"), via = el("select");
   cat.setAttribute("aria-label", "Category");
   via.setAttribute("aria-label", "Paid using");
@@ -305,7 +328,7 @@ function renderHome() {
   };
   const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
     .filter(t => monthKey(t.date) === monthKey(shown) && inRange(t)).reverse();
-  $("list").replaceChildren(...[["income", "Credited"], ["expense", "Debited"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
+  $("list").replaceChildren(...[["income", "Income"], ["expense", "Expenses"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
     const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
     if (today) {
@@ -339,7 +362,6 @@ function renderAnalytics() {
   $("spentTitle").textContent = !selected ? now.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
     : (sameDay(date, today) ? "Today, " : "") + date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   $("spent").textContent = money(total);
-  $("dayList").replaceChildren(...(selected ? [...list].reverse() : []).map(t => row(merchant(t.text) || categoryOf(t), money(t.amount), colorOf(categoryOf(t)))));
   $("cats").replaceChildren(...Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([n, v]) => {
     const button = el("button", "", "row cat"), fill = bar(v / total);
     fill.firstChild.style.background = colorOf(n);
