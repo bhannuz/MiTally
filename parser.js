@@ -1,14 +1,17 @@
 // Reads Indian bank/UPI/card messages
 const IGNORE = /\b(otp|declined|failed|unsuccessful|will be|requested|due on|is due)\b|(payment|amount).{0,60}(received|credited).{0,40}credit card/i;
-const AMOUNT = /(?:\brs\.?|\binr\b|₹)\s*([\d,]+(?:\.\d{1,2})?)/i;
-const ACTION = /\b(debited|spent|paid|withdrawn|sent|purchase|deducted|credited|received|deposited|refunded)\b/i;
-const INCOME = /^(credited|received|deposited|refunded)$/i;
+// Rs 500, INR:500, 500 INR, or "credited by 500" with no currency
+const AMOUNTS = [/(?:\brs\b\.?|\binr\b\.?|₹)\s*[:\-]?\s*(\d[\d,]*(?:\.\d{1,2})?)/i, /\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:inr\b|rs\b|rupees\b|₹)/i, /\b(?:credited|debited)\s+(?:by|with|for)\s+(\d[\d,]*(?:\.\d{1,2})?)\b/i,
+  // "10000 credited", but not "A/c 1234 credited"
+  /(?<!(?:a\/c|acct|account|ac|ending|no\.?)\s*)\b(\d[\d,]*(?:\.\d{1,2})?)\s+(?:(?:is|has been|was)\s+)?(?:credited|debited)\b/i];
+const ACTION = /\b(debited|spent|paid|withdrawn|sent|purchase|deducted|credited|received|deposited|refunded|refund|cashback|credit(?!\s*(?:card|limit|score))|cr(?=\b))\b/i;
+const INCOME = /^(credited|received|deposited|refunded|refund|cashback|credit|cr)$/i;
 const INVEST = /\b(sip|mutual fund|zerodha|groww|upstox|kuvera|ppf|nps|recurring deposit|fixed deposit|indian clearing)\b/i;
 const REF = /\b(?:ref(?:erence)?|utr|rrn|upi)\b[\s.:#/-]*(?:no\.?|id)?[\s.:#/-]*(\d{9,})/i;
 
 export function parseMessage(text = "") {
   if (IGNORE.test(text)) return null;
-  const amount = text.match(AMOUNT);
+  const amount = AMOUNTS.map(r => text.match(r)).find(Boolean);
   const action = text.match(ACTION);
   if (!amount || !action) return null;
   let type = INCOME.test(action[1]) ? "income" : "expense";
@@ -68,3 +71,9 @@ export const APPS = [["PhonePe", /phone\s?pe/i], ["GPay", /g\s?pay|google\s?pay/
 const first = (list, text) => list.map(([n, r]) => [n, text.search(r)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
 export const bankOf = text => first(BANKS, text) || "Other bank";
 export const appOf = text => first(APPS, text) || "";
+
+export function skipReason(text = "") {
+  if (IGNORE.test(text)) return "Looks like an OTP, failed, future or card-bill payment message";
+  if (!AMOUNTS.some(r => r.test(text))) return "No amount found";
+  return "No word such as credited or debited";
+}
