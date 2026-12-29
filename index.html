@@ -75,6 +75,9 @@ h1{font-family:Righteous,Poppins,sans-serif;font-weight:400}
     <h2>Spending by category</h2>
     <div id="donut" role="img" aria-label="Spending by category"></div>
     <div id="cats"></div>
+    <details id="manage"><summary>Edit categories</summary><div id="editor"></div></details>
+    <h2>Spending by bank and app</h2>
+    <div id="via" class="bars"></div>
     </div>
     <div class="col">
     <h2 id="listTitle">Messages</h2>
@@ -89,7 +92,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
 
-import { CATEGORIES, categorise, merchant, monthList, parseMessage, pushTime } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, pushTime } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -112,7 +115,56 @@ $("month").value = monthKey(new Date());
 $("month").onchange = () => { picked = ""; render(); };
 
 const keyFor = t => (merchant(t.text) || t.id).replace(/[.#$\[\]\/]/g, " ");
-const categoryOf = t => saved[keyFor(t)] || categorise(t.text);
+const catList = () => saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" }));
+const names = () => catList().map(c => c.n);
+function categoryOf(t) {
+  const chosen = saved[keyFor(t)];
+  if (names().includes(chosen)) return chosen;
+  const text = t.text.toLowerCase();
+  const own = catList().find(c => (c.k || "").split(",").some(w => w.trim() && text.includes(w.trim().toLowerCase())));
+  return own?.n || catList().find(c => c.d === categorise(t.text))?.n || "Others";
+}
+const viaOf = t => saved._via?.[t.id] || appOf(t.text);
+const save = (path, value) => set(ref(db, "categories/" + path), value)
+  .catch(() => $("status").textContent = "Not saved. Check the Firebase rules.");
+
+function editor() {
+  const rows = catList().map(c => ({ ...c }));
+  const draw = () => {
+    const lines = rows.map((c, i) => {
+      const line = el("p", "");
+      const name = el("input", ""), words = el("input", "");
+      name.value = c.n; words.value = c.k || "";
+      name.placeholder = "Category name"; words.placeholder = "Keywords, e.g. gym, cult";
+      name.disabled = c.n === "Others";
+      name.oninput = () => c.n = name.value;
+      words.oninput = () => c.k = words.value;
+      line.append(name, " ", words, " ");
+      if (c.n !== "Others") {
+        const del = el("button", "Remove");
+        del.onclick = () => { rows.splice(i, 1); draw(); };
+        line.append(del);
+      }
+      return line;
+    });
+    const add = el("button", "Add category"), done = el("button", "Save categories");
+    add.onclick = () => { rows.push({ n: "", k: "", id: Date.now() }); draw(); };
+    done.onclick = () => {
+      const list = rows.map(c => ({ ...c, n: c.n.trim() })).filter(c => c.n);
+      // Keep earlier corrections when a category is renamed
+      const old = catList(), next = { ...saved, _list: list };
+      for (const [key, value] of Object.entries(saved)) {
+        if (key.startsWith("_")) continue;
+        const i = old.findIndex(c => c.n === value);
+        const after = list.find(c => c.id === old[i]?.id && c.id) || (old[i]?.d && list.find(c => c.d === old[i].d));
+        if (after) next[key] = after.n;
+      }
+      set(ref(db, "categories"), next).catch(() => $("status").textContent = "Not saved. Check the Firebase rules.");
+    };
+    $("editor").replaceChildren(...lines, add, " ", done);
+  };
+  draw();
+}
 const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 
 function render() {
@@ -128,12 +180,12 @@ function render() {
 
   let start = 0;
   const slices = [], buttons = [];
-  CATEGORIES.forEach((c, i) => {
+  names().forEach((c, i) => {
     if (!byCat[c]) return;
     const pct = byCat[c] / totals.expense * 100;
-    slices.push(`${COLORS[i]} ${start}% ${start += pct}%`);
+    slices.push(`${COLORS[i % COLORS.length]} ${start}% ${start += pct}%`);
     const b = el("button", "");
-    b.style.borderColor = COLORS[i];
+    b.style.borderColor = COLORS[i % COLORS.length];
     b.append(el("span", c), el("span", "₹" + byCat[c].toLocaleString("en-IN") + " (" + Math.round(pct) + "%)"));
     b.setAttribute("aria-pressed", picked === c);
     b.onclick = () => { picked = picked === c ? "" : c; render(); };
@@ -141,6 +193,17 @@ function render() {
   });
   $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "#34307a";
   $("cats").replaceChildren(...buttons);
+
+  const sums = {};
+  for (const t of list.filter(t => t.type === "expense")) {
+    for (const k of ["Bank: " + bankOf(t.text), "App: " + (viaOf(t) || "Not known")]) sums[k] = (sums[k] || 0) + t.amount;
+  }
+  $("via").replaceChildren(...Object.keys(sums).sort().map(k => {
+    const row = el("p", "");
+    row.className = "row";
+    row.append(el("span", k), el("b", "₹" + sums[k].toLocaleString("en-IN")));
+    return row;
+  }));
 
   // Messages the parser skipped still show, so nothing is hidden
   const rows = picked
@@ -157,11 +220,15 @@ function render() {
     if (parseMessage(t.text)?.type === "expense") {
       const s = el("select", "");
       s.setAttribute("aria-label", "Category");
-      s.append(...CATEGORIES.map(c => el("option", c)));
+      s.append(...names().map(c => el("option", c)));
       s.value = categoryOf(t);
-      s.onchange = () => set(ref(db, "categories/" + keyFor(t)), s.value)
-        .catch(() => $("status").textContent = "Not saved. Add the categories rule in Firebase.");
-      li.append(s);
+      s.onchange = () => save(keyFor(t), s.value);
+      const v = el("select", "");
+      v.setAttribute("aria-label", "Paid using");
+      v.append(...["", ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+      v.value = viaOf(t);
+      v.onchange = () => save("_via/" + t.id, v.value || null);
+      li.append(s, v);
     }
     return li;
   };
@@ -218,6 +285,8 @@ onAuthStateChanged(auth, user => {
   entries = []; saved = {}; picked = "";
   $("donut").style.background = "#34307a";
   $("cats").replaceChildren();
+  $("via").replaceChildren();
+  $("editor").replaceChildren();
   show();
   $("list").replaceChildren();
   $("uid").textContent = "";
@@ -226,7 +295,7 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
   $("uid").textContent = "Your UID: " + user.uid;
 
-  stopCats = onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; render(); },
+  stopCats = onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; editor(); render(); },
     () => $("status").textContent = "Add the categories rule in Firebase.");
   stop = onValue(ref(db, "inbox"), snap => {
     entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))

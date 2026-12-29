@@ -61,3 +61,10 @@ export function monthTotals(entries, now) {
   for (const t of monthList(entries, now)) totals[t.type] += t.amount;
   return totals;
 }
+
+export const BANKS = [["HDFC", /hdfc/i], ["ICICI", /icici?\b/i], ["Axis", /axis\s?bank|axisbk/i], ["SBI", /\bsbi\b|state bank/i], ["Kotak", /kotak/i], ["Yes Bank", /yes\s?bank/i], ["IDFC First", /idfc/i], ["IndusInd", /indusind/i], ["PNB", /\bpnb\b|punjab national/i], ["Bank of Baroda", /bank of baroda|\bbob\b/i], ["Canara", /canara/i], ["Union Bank", /union bank/i]];
+export const APPS = [["PhonePe", /phone\s?pe/i], ["GPay", /g\s?pay|google\s?pay/i], ["Paytm", /paytm/i], ["Amazon Pay", /amazon\s?pay/i], ["CRED", /\bcred\b/i], ["BHIM", /\bbhim\b/i]];
+// The name that appears first in the message is usually the sender's own
+const first = (list, text) => list.map(([n, r]) => [n, text.search(r)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
+export const bankOf = text => first(BANKS, text) || "Other bank";
+export const appOf = text => first(APPS, text) || "";
