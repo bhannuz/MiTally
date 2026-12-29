@@ -45,12 +45,20 @@ ul{list-style:none;margin:0;padding:0}
 li{background:var(--bg);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;overflow-wrap:anywhere}
 li span{flex:1;min-width:0}
 li time,small{color:var(--mute);font-size:.8rem}
-li select{flex:1 1 120px}
+li select{flex:0 1 auto;font-size:13px;line-height:1.2;height:28px;padding:2px 6px;border-radius:14px;background:var(--ind)}
+li small{align-self:center}
+#profile{padding:0;width:36px;height:36px;border-radius:50%;overflow:hidden;flex:none;background:var(--ind)}
+#profile img{width:100%;height:100%;object-fit:cover;display:block}
+h1{margin-right:auto}
+dialog{margin:0 auto 0 0;height:100%;max-height:100%;width:min(360px,92vw);border:0;padding:16px;background:var(--bg);color:var(--ink);overflow-y:auto}
+dialog::backdrop{background:#000a}
+#user p{margin:2px 0;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header>
+  <button id="profile" aria-label="Open profile" hidden>&#128100;</button>
   <h1><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:8px">MiTally</h1>
   <button id="auth">Sign in with Google</button>
 </header>
@@ -59,7 +67,6 @@ li select{flex:1 1 120px}
   <nav>
     <button data-tab="home" aria-pressed="true">Home</button>
     <button data-tab="analytics" aria-pressed="false">Analytics</button>
-    <button data-tab="categories" aria-pressed="false">Categories</button>
   </nav>
   <label id="monthBox">Month <input type="month" id="month"></label>
 
@@ -91,11 +98,12 @@ li select{flex:1 1 120px}
     </div>
   </section>
 
-  <section id="categories" hidden>
-    <h2>Categories</h2><div id="editor"></div>
-  </section>
-  <small id="uid"></small>
 </main>
+<dialog id="drawer" aria-label="Profile">
+  <button id="close">Close</button>
+  <h2>Profile</h2><div id="user"></div>
+  <h2>Categories</h2><p id="note" role="alert"></p><div id="editor"></div>
+</dialog>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
@@ -136,7 +144,7 @@ function categoryOf(t) {
   return own?.n || catList().find(c => c.d === categorise(t.text))?.n || "Others";
 }
 const viaOf = t => saved._via?.[t.id] || appOf(t.text);
-const failed = () => $("status").textContent = "Not saved. Check the Firebase rules.";
+const failed = () => $("status").textContent = $("note").textContent = "Not saved. Check the Firebase rules.";
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
 const group = (list, key) => list.reduce((o, t) => (o[key(t)] = (o[key(t)] || 0) + t.amount, o), {});
@@ -256,7 +264,7 @@ function renderAnalytics() {
   const items = list.filter(t => categoryOf(t) === picked), spent = sum(items);
   const limit = Number(catList().find(c => c.n === picked)?.b) || 0;
   $("detailTitle").textContent = picked;
-  $("budget").replaceChildren(el("span", limit ? `Spent ${money(spent)} of ${money(limit)} budget` : `Spent ${money(spent)}. Set a budget under Categories.`));
+  $("budget").replaceChildren(el("span", limit ? `Spent ${money(spent)} of ${money(limit)} budget` : `Spent ${money(spent)}. Set a budget in your profile.`));
   if (limit) $("budget").append(bar(spent / limit, spent > limit));
   const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const byDay = group(items, t => t.date.getDate());
@@ -307,14 +315,14 @@ function renderEditor() {
   const done = el("button", "Save"), cancel = el("button", "Cancel");
   done.onclick = () => {
     const name = draft.n.trim(), before = list[editing]?.n;
-    if (!name || list.some((c, j) => j !== editing && c.n.toLowerCase() === name.toLowerCase())) return $("status").textContent = "Enter a unique category name.";
+    if (!name || list.some((c, j) => j !== editing && c.n.toLowerCase() === name.toLowerCase())) return $("note").textContent = "Enter a unique category name.";
     const copy = [...list];
     copy[editing] = { ...draft, n: name };
     // Keep earlier corrections when a category is renamed
     const next = { ...saved, _list: copy };
     for (const key in saved) if (!key.startsWith("_") && saved[key] === before) next[key] = name;
     editing = -1;
-    $("status").textContent = "";
+    $("note").textContent = "";
     set(ref(db, "categories"), next).catch(failed);
   };
   cancel.onclick = () => { editing = -1; renderEditor(); };
@@ -326,11 +334,26 @@ function render() { renderHome(); renderAnalytics(); }
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
-  for (const id of ["home", "analytics", "categories"]) $(id).hidden = id !== b.dataset.tab;
-  $("monthBox").hidden = b.dataset.tab === "categories";
+  for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
   picked = "";
   render();
 });
+$("profile").onclick = () => $("drawer").showModal();
+$("close").onclick = () => $("drawer").close();
+$("drawer").onclick = e => { if (e.target === $("drawer") && e.offsetX > $("drawer").offsetWidth) $("drawer").close(); };
+
+function showUser(user) {
+  $("profile").hidden = !user;
+  $("user").replaceChildren();
+  $("note").textContent = "";
+  if (!user) return $("drawer").close?.();
+  const photo = () => Object.assign(el("img"), { src: user.photoURL, alt: "", referrerPolicy: "no-referrer" });
+  $("profile").replaceChildren(user.photoURL ? photo() : (user.displayName || user.email || "U")[0].toUpperCase());
+  const when = v => v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+  const details = [["Name", user.displayName], ["Email", user.email], ["Phone", user.phoneNumber], ["Joined", when(user.metadata?.creationTime)], ["Last sign-in", when(user.metadata?.lastSignInTime)], ["UID", user.uid]];
+  $("user").append(...details.filter(d => d[1]).map(([k, v]) => el("p", k + ": " + v)));
+}
+
 $("back").onclick = () => { picked = ""; render(); };
 $("csv").onclick = () => {
   // A leading quote stops spreadsheet programs running message text as a formula
@@ -358,7 +381,7 @@ onAuthStateChanged(auth, user => {
   entries = []; saved = {}; picked = ""; editing = -1;
   render();
   $("editor").replaceChildren();
-  $("uid").textContent = user ? "Your UID: " + user.uid : "";
+  showUser(user);
   $("auth").textContent = user ? "Sign out" : "Sign in with Google";
   $("status").textContent = user ? "" : "Sign in to see your money.";
   if (!user) return;
