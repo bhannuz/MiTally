@@ -11,87 +11,96 @@
 <meta name="apple-mobile-web-app-title" content="MiTally">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Righteous&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#14123a;--card:#201d55;--ink:#e6f1fb;--mute:#c7c5ee;--accent:#a3e635}
+:root{color-scheme:dark;--bg:#14123a;--card:#201d55;--ind:#312e81;--ink:#fff;--mute:#c7c5ee;--lime:#a3e635}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-header,main{max-width:600px;margin:auto;padding:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Poppins,system-ui,sans-serif}
+header,main{padding:12px clamp(12px,3vw,48px)}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1{font-size:1.5rem;margin:0}
-h2{font-size:1.05rem}
-button{background:var(--accent);color:var(--bg);border:0;border-radius:99px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
-.hero{padding:22px;border-radius:20px;background:#312e81;border:1px solid #6366f1;margin-bottom:12px}
-.hero b{display:block;font-size:2.5rem;color:var(--accent)}
-.bars{background:var(--card);border-radius:16px;padding:8px 18px}
-.row{display:flex;justify-content:space-between;margin-top:12px}
-.track{height:10px;border-radius:5px;background:#34307a;margin:6px 0 12px}
-.track i{display:block;height:100%;width:0;border-radius:5px;background:#fb923c}
-.track.inv i{background:#38bdf8}
-input,select{font:inherit;background:var(--card);color:var(--ink);border:1px solid #4a45a0;border-radius:8px;padding:8px}
-#donut{width:200px;height:200px;border-radius:50%;margin:12px auto;background:#34307a;-webkit-mask:radial-gradient(transparent 58%,#000 59%);mask:radial-gradient(transparent 58%,#000 59%)}
-#cats button{display:flex;justify-content:space-between;gap:8px;width:100%;margin-bottom:6px;background:var(--card);color:var(--ink);border-left:8px solid;border-radius:8px;font-weight:400}
-li select{display:block;margin-top:8px}
-details{background:var(--card);border-radius:12px;margin-bottom:8px;padding:0 12px}
-summary{cursor:pointer;padding:14px 0;font-weight:600}
-details li{background:var(--bg);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+h1{display:flex;align-items:center;gap:10px;margin:0;font:400 1.6rem Righteous,Poppins,sans-serif}
+h2{font-size:1rem;margin:20px 0 8px}
+button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:0;border-radius:10px;padding:8px 12px;max-width:100%}
+button{cursor:pointer;background:var(--ind)}
+button[aria-pressed=true],#auth{background:var(--lime);color:var(--bg);font-weight:600}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1;max-width:220px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{background:var(--card);border-radius:10px;padding:8px 10px;min-width:0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;overflow-wrap:anywhere}
+.tile button{padding:0 8px}
+.track{width:100%;height:6px;border-radius:3px;background:var(--ind)}
+.track i{display:block;height:100%;border-radius:3px;background:var(--lime)}
+.track i.over{background:#fb923c}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 32px;align-items:start}
+.two>div{min-width:0}
+#donut{width:min(220px,60vw);aspect-ratio:1;border-radius:50%;margin:8px auto;background:var(--card);-webkit-mask:radial-gradient(transparent 56%,#000 57%);mask:radial-gradient(transparent 56%,#000 57%)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-bottom:6px;background:var(--card);border-radius:10px;padding:8px 12px;text-align:left}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;margin-right:8px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:150px}
+.chart div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:.7rem;color:var(--mute)}
+.chart i{display:block;background:var(--ind);border-radius:4px}
+.chart .now i{background:var(--lime)}
+details{margin-bottom:8px;background:var(--card);border-radius:12px;padding:0 10px}
+details details{background:none;padding:0}
+summary{cursor:pointer;padding:10px 0;font-weight:600}
+ul{list-style:none;margin:0;padding:0}
+li{background:var(--bg);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;overflow-wrap:anywhere}
 li span{flex:1;min-width:0}
-li time{color:var(--mute);font-size:.85rem;white-space:nowrap}
-li select{flex-basis:100%}
-details details{background:none;padding:0 0 0 8px}
-ul{list-style:none;padding:0;display:grid;gap:8px}
-li{background:var(--card);border-radius:12px;padding:14px;overflow-wrap:anywhere}
-small{color:var(--mute);overflow-wrap:anywhere}
+li time,small{color:var(--mute);font-size:.8rem}
+li select{flex:1 1 120px}
 [hidden]{display:none!important}
-header,main{max-width:none;width:100%;padding-inline:clamp(12px,3vw,48px)}
-#dash{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;align-items:start}
-.col{min-width:0}
-li span{overflow-wrap:anywhere}
-#donut{width:min(240px,70vw);height:auto;aspect-ratio:1}
-input,select{max-width:100%;font-size:16px}
-@media(min-width:800px){#dash{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
-@media(min-width:1400px){.hero b{font-size:3.2rem}#donut{width:300px}}
-@media(max-width:480px){.hero b{font-size:2rem}.bars{padding:8px 12px}details{padding:0 8px}}
-body{font-family:Poppins,system-ui,sans-serif}
-h1{font-family:Righteous,Poppins,sans-serif;font-weight:400}
 </style>
 </head>
 <body>
 <header>
-  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:8px">MiTally</h1>
+  <h1><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:8px">MiTally</h1>
   <button id="auth">Sign in with Google</button>
 </header>
 <main>
-  <p id="status">Sign in to see your money.</p>
-  <section id="dash">
-    <div class="col">
-    <p><label>Month <input type="month" id="month"></label></p>
-    <div class="hero">Left this month<b id="left">₹0</b></div>
-    <div class="bars">
-      <div class="row"><span>Income</span><b id="income">₹0</b></div>
-      <div class="row"><span>Expenses</span><b id="expense">₹0</b></div>
-      <div class="track"><i id="expenseBar"></i></div>
-      <div class="row"><span>Investments</span><b id="invest">₹0</b></div>
-      <div class="track inv"><i id="investBar"></i></div>
-    </div>
-    <h2>Spending by category</h2>
-    <div id="donut" role="img" aria-label="Spending by category"></div>
-    <div id="cats"></div>
-    <details id="manage"><summary>Edit categories</summary><div id="editor"></div></details>
-    <h2>Spending by bank and app</h2>
-    <div id="via" class="bars"></div>
-    </div>
-    <div class="col">
-    <h2 id="listTitle">Messages</h2>
-    <div id="list"></div>
-    <small id="uid"></small>
+  <p id="status" role="status">Sign in to see your money.</p>
+  <nav>
+    <button data-tab="home" aria-pressed="true">Home</button>
+    <button data-tab="analytics" aria-pressed="false">Analytics</button>
+    <button data-tab="categories" aria-pressed="false">Categories</button>
+  </nav>
+  <label id="monthBox">Month <input type="month" id="month"></label>
+
+  <section id="home">
+    <div class="two">
+      <div><h2>This month</h2><div id="totals" class="grid"></div></div>
+      <div><h2>Messages</h2><div id="list"></div></div>
     </div>
   </section>
+
+  <section id="analytics" hidden>
+    <div id="overview" class="two">
+      <div>
+        <h2>Spending by category</h2><div id="donut" role="img" aria-label="Spending by category"></div><div id="cats"></div>
+        <h2>By bank</h2><div id="banks" class="grid"></div>
+        <h2>By app</h2><div id="apps" class="grid"></div>
+      </div>
+      <div>
+        <h2>Spending, last 6 months</h2><div id="trend" class="chart"></div><p id="compare"></p>
+        <h2>Top places</h2><div id="places"></div>
+        <p><button id="csv">Download CSV</button></p>
+      </div>
+    </div>
+    <div id="detail" hidden>
+      <p><button id="back">Back</button></p>
+      <h2 id="detailTitle"></h2><div id="budget" class="tile"></div>
+      <h2>Daily spending</h2><div id="daily" class="chart"></div>
+      <h2>Transactions</h2><ul id="txns"></ul>
+    </div>
+  </section>
+
+  <section id="categories" hidden>
+    <h2>Categories</h2><div id="editor"></div>
+  </section>
+  <small id="uid"></small>
 </main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
-
 import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, pushTime } from "./parser.js";
 
 const app = initializeApp({
@@ -103,20 +112,22 @@ const app = initializeApp({
   messagingSenderId: "1042839804565",
   appId: "1:1042839804565:web:21cbf48e34121d2f9ed99c"
 });
-
-const auth = getAuth(app);
-const db = getDatabase(app);
+const auth = getAuth(app), db = getDatabase(app);
 const $ = id => document.getElementById(id);
-let stop, stopCats;
-let entries = [], saved = {}, picked = "";
-const COLORS = ["#fb923c", "#4ade80", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#6366f1", "#94a3b8"];
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
+const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
+let entries = [], saved = {}, picked = "", editing = -1, draft, stops = [];
+
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
 $("month").value = monthKey(new Date());
 $("month").onchange = () => { picked = ""; render(); };
 
-const keyFor = t => (merchant(t.text) || t.id).replace(/[.#$\[\]\/]/g, " ");
 const catList = () => saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" }));
 const names = () => catList().map(c => c.n);
+const colorOf = name => COLORS[Math.max(0, names().indexOf(name)) % COLORS.length];
+const keyFor = t => (merchant(t.text) || t.id).replace(/[.#$\[\]\/]/g, " ");
 function categoryOf(t) {
   const chosen = saved[keyFor(t)];
   if (names().includes(chosen)) return chosen;
@@ -125,184 +136,242 @@ function categoryOf(t) {
   return own?.n || catList().find(c => c.d === categorise(t.text))?.n || "Others";
 }
 const viaOf = t => saved._via?.[t.id] || appOf(t.text);
-const save = (path, value) => set(ref(db, "categories/" + path), value)
-  .catch(() => $("status").textContent = "Not saved. Check the Firebase rules.");
+const failed = () => $("status").textContent = "Not saved. Check the Firebase rules.";
+const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
-function editor() {
-  const rows = catList().map(c => ({ ...c }));
-  const draw = () => {
-    const lines = rows.map((c, i) => {
-      const line = el("p", "");
-      const name = el("input", ""), words = el("input", "");
-      name.value = c.n; words.value = c.k || "";
-      name.placeholder = "Category name"; words.placeholder = "Keywords, e.g. gym, cult";
-      name.disabled = c.n === "Others";
-      name.oninput = () => c.n = name.value;
-      words.oninput = () => c.k = words.value;
-      line.append(name, " ", words, " ");
-      if (c.n !== "Others") {
-        const del = el("button", "Remove");
-        del.onclick = () => { rows.splice(i, 1); draw(); };
-        line.append(del);
-      }
-      return line;
-    });
-    const add = el("button", "Add category"), done = el("button", "Save categories");
-    add.onclick = () => { rows.push({ n: "", k: "", id: Date.now() }); draw(); };
-    done.onclick = () => {
-      const list = rows.map(c => ({ ...c, n: c.n.trim() })).filter(c => c.n);
-      // Keep earlier corrections when a category is renamed
-      const old = catList(), next = { ...saved, _list: list };
-      for (const [key, value] of Object.entries(saved)) {
-        if (key.startsWith("_")) continue;
-        const i = old.findIndex(c => c.n === value);
-        const after = list.find(c => c.id === old[i]?.id && c.id) || (old[i]?.d && list.find(c => c.d === old[i].d));
-        if (after) next[key] = after.n;
-      }
-      set(ref(db, "categories"), next).catch(() => $("status").textContent = "Not saved. Check the Firebase rules.");
-    };
-    $("editor").replaceChildren(...lines, add, " ", done);
-  };
-  draw();
+const group = (list, key) => list.reduce((o, t) => (o[key(t)] = (o[key(t)] || 0) + t.amount, o), {});
+const spends = date => monthList(entries, date).filter(t => t.type === "expense");
+const sum = list => list.reduce((a, t) => a + t.amount, 0);
+
+function bar(share, over) {
+  const track = el("span", "", "track"), fill = el("i", "", over ? "over" : "");
+  fill.style.width = Math.min(100, share * 100) + "%";
+  track.append(fill);
+  return track;
 }
-const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-
-function render() {
-  const [y, m] = ($("month").value || monthKey(new Date())).split("-").map(Number);
-  const list = monthList(entries, new Date(y, m - 1, 1));
-  const totals = { income: 0, expense: 0, invest: 0 };
-  const byCat = {};
-  for (const t of list) {
-    totals[t.type] += t.amount;
-    if (t.type === "expense") byCat[categoryOf(t)] = (byCat[categoryOf(t)] || 0) + t.amount;
-  }
-  show(totals);
-
-  let start = 0;
-  const slices = [], buttons = [];
-  names().forEach((c, i) => {
-    if (!byCat[c]) return;
-    const pct = byCat[c] / totals.expense * 100;
-    slices.push(`${COLORS[i % COLORS.length]} ${start}% ${start += pct}%`);
-    const b = el("button", "");
-    b.style.borderColor = COLORS[i % COLORS.length];
-    b.append(el("span", c), el("span", "₹" + byCat[c].toLocaleString("en-IN") + " (" + Math.round(pct) + "%)"));
-    b.setAttribute("aria-pressed", picked === c);
-    b.onclick = () => { picked = picked === c ? "" : c; render(); };
-    buttons.push(b);
-  });
-  $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "#34307a";
-  $("cats").replaceChildren(...buttons);
-
-  const sums = {};
-  for (const t of list.filter(t => t.type === "expense")) {
-    for (const k of ["Bank: " + bankOf(t.text), "App: " + (viaOf(t) || "Not known")]) sums[k] = (sums[k] || 0) + t.amount;
-  }
-  $("via").replaceChildren(...Object.keys(sums).sort().map(k => {
-    const row = el("p", "");
-    row.className = "row";
-    row.append(el("span", k), el("b", "₹" + sums[k].toLocaleString("en-IN")));
-    return row;
+function tiles(id, data) {
+  const max = Math.max(...Object.values(data), 1);
+  $(id).replaceChildren(...Object.entries(data).sort((a, b) => b[1] - a[1]).map(([name, value]) => {
+    const tile = el("div", "", "tile");
+    tile.append(el("span", name), el("b", money(value)), bar(value / max));
+    return tile;
   }));
+}
+function chart(id, points) {
+  const max = Math.max(...points.map(p => p[1]), 1);
+  $(id).replaceChildren(...points.map(([label, value, now]) => {
+    const col = el("div", "", now ? "now" : ""), fill = el("i");
+    col.title = label + ": " + money(value);
+    fill.style.height = value / max * 75 + "%";
+    col.append(fill, el("span", label));
+    return col;
+  }));
+}
+function row(label, value, color) {
+  const r = el("div", "", "row"), name = el("span", label);
+  if (color) { const dot = el("i", "", "dot"); dot.style.background = color; name.prepend(dot); }
+  r.append(name, el("b", value));
+  return r;
+}
 
-  // Messages the parser skipped still show, so nothing is hidden
-  const rows = picked
-    ? list.filter(t => t.type === "expense" && categoryOf(t) === picked)
-    : entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
-        .filter(t => monthKey(t.date) === $("month").value);
-  $("listTitle").textContent = picked ? picked + " expenses" : "Messages";
-  $("status").textContent = rows.length ? "" : "No messages in this month.";
+function message(t) {
+  const li = el("li");
+  li.append(el("span", t.text), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
+  if (parseMessage(t.text)?.type !== "expense") return li;
+  const cat = el("select"), via = el("select");
+  cat.setAttribute("aria-label", "Category");
+  via.setAttribute("aria-label", "Paid using");
+  cat.append(...names().map(n => el("option", n)));
+  cat.value = categoryOf(t);
+  cat.onchange = () => save(keyFor(t), cat.value);
+  via.append(...["", ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+  via.value = viaOf(t);
+  via.onchange = () => save("_via/" + t.id, via.value || null);
+  li.append(cat, via, el("small", bankOf(t.text)));
+  return li;
+}
+
+function renderHome() {
+  const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, month()), t => t.type) };
+  $("totals").replaceChildren(...[["Left", all.income - all.expense - all.invest], ["Income", all.income], ["Expenses", all.expense], ["Investments", all.invest]].map(([n, v]) => {
+    const tile = el("div", "", "tile");
+    tile.append(el("span", n), el("b", money(v)));
+    return tile;
+  }));
   const open = new Set([...document.querySelectorAll("#list details[open]")].map(d => d.dataset.key));
-  const groups = [["income", "Credited"], ["expense", "Debited"], ["invest", "Investments"], ["other", "Not counted"]];
-  const item = t => {
-    const li = el("li", "");
-    li.append(el("span", t.text), el("time", t.date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })));
-    if (parseMessage(t.text)?.type === "expense") {
-      const s = el("select", "");
-      s.setAttribute("aria-label", "Category");
-      s.append(...names().map(c => el("option", c)));
-      s.value = categoryOf(t);
-      s.onchange = () => save(keyFor(t), s.value);
-      const v = el("select", "");
-      v.setAttribute("aria-label", "Paid using");
-      v.append(...["", ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
-      v.value = viaOf(t);
-      v.onchange = () => save("_via/" + t.id, v.value || null);
-      li.append(s, v);
-    }
-    return li;
+  const fold = (key, label, children) => {
+    const d = el("details");
+    d.dataset.key = key;
+    d.open = open.has(key);
+    d.append(el("summary", label), ...children);
+    return d;
   };
-  $("list").replaceChildren(...groups.flatMap(([type, title]) => {
-    const items = [...rows].reverse().filter(t => (parseMessage(t.text)?.type || "other") === type);
+  const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
+    .filter(t => monthKey(t.date) === monthKey(month())).reverse();
+  $("list").replaceChildren(...[["income", "Credited"], ["expense", "Debited"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
+    const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
-    const fold = (key, label, child, expand) => {
-      const d = el("details", "");
-      d.dataset.key = key;
-      d.open = open.has(key) || expand;
-      d.append(el("summary", label), ...child);
-      return d;
-    };
     const days = new Map();
     for (const t of items) {
       const day = t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", weekday: "short" });
       days.set(day, [...(days.get(day) || []), t]);
     }
-    const dayBoxes = [...days].map(([day, list]) => {
-      const ul = el("ul", "");
-      ul.append(...list.map(item));
-      return fold(type + day, `${day} (${list.length})`, [ul], false);
-    });
-    const box = fold(type, `${title} (${items.length})`, dayBoxes, !!picked);
-    return [box];
+    return [fold(type, `${title} (${items.length})`, [...days].map(([day, list]) => {
+      const ul = el("ul");
+      ul.append(...list.map(message));
+      return fold(type + day, `${day} (${list.length})`, [ul]);
+    }))];
   }));
+  if (!rows.length) $("list").append(el("p", "No messages in this month."));
 }
 
-function show({ income = 0, expense = 0, invest = 0 } = {}) {
-  const money = n => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  $("income").textContent = money(income);
-  $("expense").textContent = money(expense);
-  $("invest").textContent = money(invest);
-  $("left").textContent = money(income - expense - invest);
-  const width = n => (income ? Math.min(100, n / income * 100) : n ? 100 : 0) + "%";
-  $("expenseBar").style.width = width(expense);
-  $("investBar").style.width = width(invest);
+function renderAnalytics() {
+  const now = month(), list = spends(now), total = sum(list);
+  const byCat = group(list, categoryOf);
+  let start = 0;
+  const slices = [];
+  $("cats").replaceChildren(...names().filter(n => byCat[n]).map(n => {
+    slices.push(`${colorOf(n)} ${start}% ${start += byCat[n] / total * 100}%`);
+    const b = row(n, `${money(byCat[n])} (${Math.round(byCat[n] / total * 100)}%)`, colorOf(n));
+    const button = el("button", "", "row");
+    button.append(...b.childNodes);
+    button.onclick = () => { picked = n; render(); };
+    return button;
+  }));
+  $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "var(--card)";
+  tiles("banks", group(list, t => bankOf(t.text)));
+  tiles("apps", group(list, t => viaOf(t) || "Not known"));
+
+  const months = [5, 4, 3, 2, 1, 0].map(i => new Date(now.getFullYear(), now.getMonth() - i, 1));
+  const values = months.map(d => sum(spends(d)));
+  chart("trend", months.map((d, i) => [d.toLocaleString("en-IN", { month: "short" }), values[i], i === 5]));
+  const diff = values[5] - values[4];
+  $("compare").textContent = values[4] ? `${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the month before` : "No spending recorded the month before.";
+  const places = group(list, t => merchant(t.text) || "unknown");
+  $("places").replaceChildren(...Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => row(n, money(v))));
+
+  $("overview").hidden = !!picked;
+  $("detail").hidden = !picked;
+  if (!picked) return;
+  const items = list.filter(t => categoryOf(t) === picked), spent = sum(items);
+  const limit = Number(catList().find(c => c.n === picked)?.b) || 0;
+  $("detailTitle").textContent = picked;
+  $("budget").replaceChildren(el("span", limit ? `Spent ${money(spent)} of ${money(limit)} budget` : `Spent ${money(spent)}. Set a budget under Categories.`));
+  if (limit) $("budget").append(bar(spent / limit, spent > limit));
+  const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const byDay = group(items, t => t.date.getDate());
+  chart("daily", Array.from({ length }, (_, i) => [(i % 5 ? "\u00a0" : String(i + 1)), byDay[i + 1] || 0, true]));
+  $("txns").replaceChildren(...[...items].reverse().map(message));
 }
+
+function renderEditor() {
+  const list = catList();
+  const grid = el("div", "", "grid");
+  grid.append(...list.map((c, i) => {
+    const tile = el("div", "", "tile"), name = el("span", c.n), actions = el("span");
+    const dot = el("i", "", "dot");
+    dot.style.background = COLORS[i % COLORS.length];
+    name.prepend(dot);
+    const edit = el("button", "✎");
+    edit.setAttribute("aria-label", "Edit " + c.n);
+    edit.onclick = () => { editing = i; draft = { ...c }; renderEditor(); };
+    actions.append(edit);
+    if (c.n !== "Others") {
+      const del = el("button", "×");
+      del.setAttribute("aria-label", "Remove " + c.n);
+      let sure = false;
+      del.onclick = () => {
+        if (!sure) { sure = true; del.textContent = "Remove?"; return; }
+        editing = -1;
+        save("_list", list.filter((_, j) => j !== i));
+      };
+      actions.append(" ", del);
+    }
+    tile.append(name, actions);
+    return tile;
+  }));
+  const add = el("button", "+ Add category");
+  add.onclick = () => { editing = list.length; draft = { n: "", k: "" }; renderEditor(); };
+  $("editor").replaceChildren(grid, el("p"), add);
+  if (editing < 0) return;
+
+  const form = el("div", "", "tile");
+  const field = (key, hint, type = "text") => {
+    const input = Object.assign(el("input"), { type, placeholder: hint, value: draft[key] || "" });
+    input.setAttribute("aria-label", hint);
+    input.style.background = "var(--bg)";
+    input.disabled = key === "n" && draft.n === "Others";
+    input.oninput = () => draft[key] = input.value;
+    return input;
+  };
+  const done = el("button", "Save"), cancel = el("button", "Cancel");
+  done.onclick = () => {
+    const name = draft.n.trim(), before = list[editing]?.n;
+    if (!name || list.some((c, j) => j !== editing && c.n.toLowerCase() === name.toLowerCase())) return $("status").textContent = "Enter a unique category name.";
+    const copy = [...list];
+    copy[editing] = { ...draft, n: name };
+    // Keep earlier corrections when a category is renamed
+    const next = { ...saved, _list: copy };
+    for (const key in saved) if (!key.startsWith("_") && saved[key] === before) next[key] = name;
+    editing = -1;
+    $("status").textContent = "";
+    set(ref(db, "categories"), next).catch(failed);
+  };
+  cancel.onclick = () => { editing = -1; renderEditor(); };
+  form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("b", "Monthly budget ₹", "number"), done, cancel);
+  $("editor").append(el("p"), form);
+}
+
+function render() { renderHome(); renderAnalytics(); }
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
+  for (const id of ["home", "analytics", "categories"]) $(id).hidden = id !== b.dataset.tab;
+  $("monthBox").hidden = b.dataset.tab === "categories";
+  picked = "";
+  render();
+});
+$("back").onclick = () => { picked = ""; render(); };
+$("csv").onclick = () => {
+  // A leading quote stops spreadsheet programs running message text as a formula
+  const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const lines = [["Date", "Type", "Amount", "Category", "Bank", "Paid using", "Message"], ...monthList(entries, month()).map(t =>
+    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", bankOf(t.text), viaOf(t), t.text])];
+  const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
+  Object.assign(el("a"), { href: url, download: `mitally-${monthKey(month())}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 const hints = {
   "auth/configuration-not-found": "Enable Authentication and Google sign-in in Firebase.",
   "auth/operation-not-allowed": "Enable Google under Authentication > Sign-in method.",
   "auth/unauthorized-domain": "Add " + location.hostname + " under Authentication > Settings > Authorized domains.",
-  "auth/operation-not-supported-in-this-environment": "Open the GitHub Pages link, not the downloaded file.",
   "auth/popup-blocked": "Allow pop-ups for this site and try again."
 };
-
 $("auth").onclick = () =>
   (auth.currentUser ? signOut(auth) : signInWithPopup(auth, new GoogleAuthProvider()))
     .catch(e => $("status").textContent = "Sign-in failed: " + (hints[e.code] || e.code));
 
 onAuthStateChanged(auth, user => {
-  stop?.();
-  stopCats?.();
-  entries = []; saved = {}; picked = "";
-  $("donut").style.background = "#34307a";
-  $("cats").replaceChildren();
-  $("via").replaceChildren();
+  stops.forEach(stop => stop());
+  stops = [];
+  entries = []; saved = {}; picked = ""; editing = -1;
+  render();
   $("editor").replaceChildren();
-  show();
-  $("list").replaceChildren();
-  $("uid").textContent = "";
+  $("uid").textContent = user ? "Your UID: " + user.uid : "";
   $("auth").textContent = user ? "Sign out" : "Sign in with Google";
   $("status").textContent = user ? "" : "Sign in to see your money.";
   if (!user) return;
-  $("uid").textContent = "Your UID: " + user.uid;
-
-  stopCats = onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; editor(); render(); },
-    () => $("status").textContent = "Add the categories rule in Firebase.");
-  stop = onValue(ref(db, "inbox"), snap => {
-    entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))
-      .filter(e => String(e[1]?.text ?? "").trim())
-      .sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    render();
-  }, () => $("status").textContent = "Access denied. Add your UID to the database rules.");
+  const denied = () => $("status").textContent = "Access denied. Check the database rules.";
+  stops = [
+    onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; renderEditor(); render(); }, denied),
+    onValue(ref(db, "inbox"), snap => {
+      entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))
+        .filter(e => String(e[1]?.text ?? "").trim())
+        .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      render();
+    }, denied)
+  ];
 });
 </script>
 </body>
