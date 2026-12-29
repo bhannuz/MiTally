@@ -66,15 +66,16 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
 #list>details[data-key=expense]{border-left-color:#fb923c}
 #list>details[data-key=invest]{border-left-color:#38bdf8}
 #list>details>summary{font-size:16px;font-weight:700}
-#list details details{margin:0 0 6px 10px;padding:0 0 0 10px;border-left:2px dashed #6366f1;border-radius:0}
+#list details details{margin:0 0 6px 28px;padding:0 0 0 10px;border-left:2px dashed #6366f1;border-radius:0}
 #list details details>summary{font-size:12px;font-weight:400;color:var(--mute);padding:4px 0}
-#list details details ul{margin-left:8px}
+#list details details ul{margin-left:0}
 </style>
 </head>
 <body>
 <header>
   <button id="profile" aria-label="Open profile" hidden>&#128100;</button>
   <h1><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:8px">MiTally</h1>
+  <button id="refresh" aria-label="Refresh page" title="Refresh">&#8635;</button>
   <button id="auth">Sign in with Google</button>
 </header>
 <main>
@@ -97,7 +98,7 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
       <div>
         <h2>Spending by category</h2><div id="donut" role="img" aria-label="Spending by category"></div><div id="cats"></div>
         <h2>By bank</h2><div id="banks" class="grid"></div>
-        <h2>By app</h2><div id="apps" class="grid"></div>
+        <h2>By paid using</h2><div id="apps" class="grid"></div>
       </div>
       <div>
         <h2>Spending, last 6 months</h2><div id="trend" class="chart"></div><p id="compare"></p>
@@ -140,7 +141,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let entries = [], paths = {}, saved = {}, picked = "", editing = -1, draft, stops = [];
+let entries = [], senders = {}, paths = {}, saved = {}, picked = "", editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -158,7 +159,10 @@ function categoryOf(t) {
   const own = catList().find(c => (c.k || "").split(",").some(w => w.trim() && text.includes(w.trim().toLowerCase())));
   return own?.n || catList().find(c => c.d === categorise(t.text))?.n || "Others";
 }
-const viaOf = t => saved._via?.[t.id] || appOf(t.text);
+// Sender from the shortcut (if sent) plus the message text
+const source = t => (senders[t.id] || "") + " " + t.text;
+const bankName = t => bankOf(source(t));
+const viaOf = t => saved._via?.[t.id] || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
 const failed = () => $("status").textContent = $("note").textContent = "Not saved. Check the Firebase rules.";
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
@@ -216,10 +220,10 @@ function message(t) {
   cat.append(...names().map(n => el("option", n)));
   cat.value = categoryOf(t);
   cat.onchange = () => save(keyFor(t), cat.value);
-  via.append(...["", ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+  via.append(...[...new Set(["", viaOf(t), ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
   via.value = viaOf(t);
   via.onchange = () => save("_via/" + t.id, via.value || null);
-  li.append(cat, via, el("small", bankOf(t.text)));
+  li.append(cat, via, el("small", bankName(t)));
   return li;
 }
 
@@ -271,7 +275,7 @@ function renderAnalytics() {
     return button;
   }));
   $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "var(--card)";
-  tiles("banks", group(list, t => bankOf(t.text)));
+  tiles("banks", group(list, bankName));
   tiles("apps", group(list, t => viaOf(t) || "Not known"));
 
   const months = [5, 4, 3, 2, 1, 0].map(i => new Date(now.getFullYear(), now.getMonth() - i, 1));
@@ -378,12 +382,13 @@ function showUser(user) {
   $("user").append(...details.filter(d => d[1]).map(([k, v]) => el("p", k + ": " + v)));
 }
 
+$("refresh").onclick = () => location.reload();
 $("back").onclick = () => { picked = ""; render(); };
 $("csv").onclick = () => {
   // A leading quote stops spreadsheet programs running message text as a formula
   const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
   const lines = [["Date", "Type", "Amount", "Category", "Bank", "Paid using", "Message"], ...monthList(entries, month()).map(t =>
-    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", bankOf(t.text), viaOf(t), t.text])];
+    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", bankName(t), viaOf(t), t.text])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   Object.assign(el("a"), { href: url, download: `mitally-${monthKey(month())}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -413,9 +418,10 @@ onAuthStateChanged(auth, user => {
   stops = [
     onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; renderEditor(); render(); }, denied),
     onValue(ref(db, "inbox"), snap => {
-      paths = {};
+      paths = {}; senders = {};
       entries = Object.entries(snap.val() || {}).flatMap(([secret, group]) => Object.entries(group).map(e => (paths[e[0]] = `inbox/${secret}/${e[0]}`, e)))
         .filter(e => String(e[1]?.text ?? "").trim())
+        .map(e => (senders[e[0]] = e[1].from, e))
         .sort((a, b) => (a[0] < b[0] ? -1 : 1));
       render();
     }, denied)
