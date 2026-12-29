@@ -69,6 +69,12 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
 #list details details{margin:0 0 6px 28px;padding:0 0 0 10px;border-left:2px dashed #6366f1;border-radius:0}
 #list details details>summary{font-size:12px;font-weight:400;color:var(--mute);padding:4px 0}
 #list details details ul{margin-left:0}
+li span b{display:block;font-size:17px}
+#totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:var(--card);border-radius:16px;padding:14px;min-width:0}
+.card::before{content:"";display:block;width:30px;height:6px;border-radius:3px;background:var(--c);margin-bottom:14px}
+.card span{display:block;color:var(--mute);font-size:14px}
+.card b{display:block;color:var(--c);font-size:clamp(18px,5.5vw,26px);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -88,7 +94,7 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
 
   <section id="home">
     <div class="two">
-      <div><h2>This month</h2><div id="totals" class="grid"></div></div>
+      <div><h2>This month</h2><div id="totals"></div></div>
       <div><h2>Messages</h2><div id="list"></div></div>
     </div>
   </section>
@@ -125,7 +131,7 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
-import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, pushTime, skipReason } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, parties, pushTime, skipReason } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -203,7 +209,12 @@ function row(label, value, color) {
 
 function message(t) {
   const li = el("li");
-  li.append(el("span", t.text), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
+  const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
+  if (info) {
+    const p = parties(t.text, info.type, bankName(t));
+    head.append(el("b", money(info.amount)), el("div", "From: " + p.from), el("div", "To: " + p.to));
+  }
+  li.append(head, el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
   if (!parseMessage(t.text)) {
     const del = el("button", "Delete");
     let sure = false;
@@ -229,8 +240,9 @@ function message(t) {
 
 function renderHome() {
   const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, month()), t => t.type) };
-  $("totals").replaceChildren(...[["Left", all.income - all.expense - all.invest], ["Income", all.income], ["Expenses", all.expense], ["Investments", all.invest]].map(([n, v]) => {
-    const tile = el("div", "", "tile");
+  $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"], ["Left", all.income - all.expense - all.invest, "#fff"]].map(([n, v, color]) => {
+    const tile = el("div", "", "card");
+    tile.style.setProperty("--c", color);
     tile.append(el("span", n), el("b", money(v)));
     return tile;
   }));

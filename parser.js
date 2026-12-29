@@ -77,3 +77,13 @@ export function skipReason(text = "") {
   if (!AMOUNTS.some(r => r.test(text))) return "No amount found";
   return "No word such as credited or debited";
 }
+
+// From/To for display, using only what the message says
+export function parties(text, type, bank) {
+  const name = lead => text.match(new RegExp("(?:" + lead + ")\\s+(?!(?:a\\/c|ac|acct|account|your|card|rs|inr)\\b)([A-Za-z][\\w&' -]{2,30}?)(?=\\s+(?:on|ref|upi|via|credited|debited|from|to)\\b|[.,;]|$)", "i"))?.[1].trim();
+  const digits = text.match(/(?:a\/c|acct?|account|card)\s*(?:no\.?\s*)?[x*]*(\d{3,6})\b/i)?.[1];
+  const own = (bank === "Other bank" ? "Your account" : bank) + (digits ? " ••" + digits : "");
+  return type === "income"
+    ? { from: name("\\bfrom|\\bby") || "Not in message", to: own }
+    : { from: own, to: name("\\bat|\\bto|\\btowards|\\bInfo:?|;") || "Not in message" };
+}
