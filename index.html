@@ -1,1 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoneyPulse</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#f4f2ff;--card:#fff;--ink:#1c1640;--mute:#625d80;--line:#e2def5;--accent:#5b2ee5}
+@media(prefers-color-scheme:dark){:root{--bg:#120e26;--card:#1d1839;--ink:#efecff;--mute:#aaa3cc;--line:#322b58;--accent:#a78bfa}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:28px max(16px,calc(50% - 434px)) 72px;background:linear-gradient(120deg,#3b1bb3,#7b2ff7 55%,#d6337f);color:#fff}
+h1{font-size:1.7rem;margin:0}
+h2{font-size:1.05rem;margin-top:28px}
+main{max-width:900px;margin:-48px auto 0;padding:0 16px 32px}
+button{background:#fff;color:#3b1bb3;border:0;border-radius:99px;padding:10px 18px;font:600 .9rem Sora,system-ui,sans-serif;cursor:pointer}
+button:hover{background:#ece7ff}
+button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+#status{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 8px 24px #2a127022}
+#status:empty{display:none}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.totals div{padding:18px;border-radius:18px;color:#fff;box-shadow:0 10px 24px #2a127033;background:linear-gradient(135deg,#047857,#065f46)}
+.totals div:nth-child(2){background:linear-gradient(135deg,#d12d5b,#9f1747)}
+.totals div:nth-child(3){background:linear-gradient(135deg,#2563eb,#3730a3)}
+.totals b{display:block;font-size:1.9rem}
+ul{list-style:none;padding:0;display:grid;gap:10px}
+li{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:14px;overflow-wrap:anywhere}
+small{color:var(--mute);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>MoneyPulse</h1>
+  <button id="auth">Sign in with Google</button>
+</header>
+<main>
+  <p id="status">Sign in to see your money.</p>
+  <section id="dash" hidden>
+    <div class="totals">
+      <div>Income<b id="income">₹0</b></div>
+      <div>Expenses<b id="expense">₹0</b></div>
+      <div>Investments<b id="invest">₹0</b></div>
+    </div>
+    <h2>Recent messages</h2>
+    <ul id="list"></ul>
+    <small id="uid"></small>
+  </section>
+</main>
 
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import { getDatabase, ref, query, limitToLast, onValue } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
+  authDomain: "moneypulse-eeef7.firebaseapp.com",
+  // Replace with the URL shown on your Realtime Database page
+  databaseURL: "https://moneypulse-eeef7-default-rtdb.firebaseio.com",
+  projectId: "moneypulse-eeef7",
+  storageBucket: "moneypulse-eeef7.firebasestorage.app",
+  messagingSenderId: "1042839804565",
+  appId: "1:1042839804565:web:21cbf48e34121d2f9ed99c"
+});
+
+const auth = getAuth(app);
+const db = getDatabase(app);
+const $ = id => document.getElementById(id);
+let stop;
+
+$("auth").onclick = () =>
+  (auth.currentUser ? signOut(auth) : signInWithPopup(auth, new GoogleAuthProvider()))
+    .catch(e => $("status").textContent = "Sign-in failed: " + e.code);
+
+onAuthStateChanged(auth, user => {
+  stop?.();
+  $("list").replaceChildren();
+  $("dash").hidden = !user;
+  $("auth").textContent = user ? "Sign out" : "Sign in with Google";
+  $("status").textContent = user ? "" : "Sign in to see your money.";
+  if (!user) return;
+  $("uid").textContent = "Your UID: " + user.uid;
+
+  // Totals stay at zero until the message parser is added
+  stop = onValue(query(ref(db, "inbox"), limitToLast(1)), snap => {
+    const secrets = Object.values(snap.val() || {});
+    const rows = secrets.flatMap(s => Object.values(s)).slice(-20).reverse();
+    $("status").textContent = rows.length ? "" : "No messages yet. Send a test message to your iPhone.";
+    $("list").replaceChildren(...rows.map(r => {
+      const li = document.createElement("li");
+      li.textContent = r.text;
+      return li;
+    }));
+  }, () => $("status").textContent = "Access denied. Add your UID to the database rules.");
+});
+</script>
+</body>
+</html>
