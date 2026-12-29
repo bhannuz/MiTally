@@ -51,12 +51,13 @@ small{color:var(--mute);overflow-wrap:anywhere}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getDatabase, ref, query, limitToLast, onValue } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+
+import { monthTotals } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
   authDomain: "moneypulse-eeef7.firebaseapp.com",
-  // Replace with the URL shown on your Realtime Database page
   databaseURL: "https://moneypulse-eeef7-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "moneypulse-eeef7",
   storageBucket: "moneypulse-eeef7.firebasestorage.app",
@@ -68,6 +69,17 @@ const auth = getAuth(app);
 const db = getDatabase(app);
 const $ = id => document.getElementById(id);
 let stop;
+
+function show({ income = 0, expense = 0, invest = 0 } = {}) {
+  const money = n => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  $("income").textContent = money(income);
+  $("expense").textContent = money(expense);
+  $("invest").textContent = money(invest);
+  $("left").textContent = money(income - expense - invest);
+  const width = n => (income ? Math.min(100, n / income * 100) : n ? 100 : 0) + "%";
+  $("expenseBar").style.width = width(expense);
+  $("investBar").style.width = width(invest);
+}
 const hints = {
   "auth/configuration-not-found": "Enable Authentication and Google sign-in in Firebase.",
   "auth/operation-not-allowed": "Enable Google under Authentication > Sign-in method.",
@@ -82,6 +94,7 @@ $("auth").onclick = () =>
 
 onAuthStateChanged(auth, user => {
   stop?.();
+  show();
   $("list").replaceChildren();
   $("uid").textContent = "";
   $("auth").textContent = user ? "Sign out" : "Sign in with Google";
@@ -89,10 +102,11 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
   $("uid").textContent = "Your UID: " + user.uid;
 
-  // Totals stay at zero until the message parser is added
-  stop = onValue(query(ref(db, "inbox"), limitToLast(1)), snap => {
-    const secrets = Object.values(snap.val() || {});
-    const rows = secrets.flatMap(s => Object.values(s)).slice(-20).reverse();
+  stop = onValue(ref(db, "inbox"), snap => {
+    const entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    show(monthTotals(entries));
+    const rows = entries.slice(-20).reverse().map(e => e[1]);
     $("status").textContent = rows.length ? "" : "No messages yet. Send a test message to your iPhone.";
     $("list").replaceChildren(...rows.map(r => {
       const li = document.createElement("li");
