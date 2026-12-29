@@ -33,7 +33,7 @@ small{color:var(--mute);overflow-wrap:anywhere}
 </header>
 <main>
   <p id="status">Sign in to see your money.</p>
-  <section id="dash" hidden>
+  <section id="dash">
     <div class="hero">Left this month<b id="left">₹0</b></div>
     <div class="bars">
       <div class="row"><span>Income</span><b id="income">₹0</b></div>
@@ -68,15 +68,22 @@ const auth = getAuth(app);
 const db = getDatabase(app);
 const $ = id => document.getElementById(id);
 let stop;
+const hints = {
+  "auth/configuration-not-found": "Enable Authentication and Google sign-in in Firebase.",
+  "auth/operation-not-allowed": "Enable Google under Authentication > Sign-in method.",
+  "auth/unauthorized-domain": "Add " + location.hostname + " under Authentication > Settings > Authorized domains.",
+  "auth/operation-not-supported-in-this-environment": "Open the GitHub Pages link, not the downloaded file.",
+  "auth/popup-blocked": "Allow pop-ups for this site and try again."
+};
 
 $("auth").onclick = () =>
   (auth.currentUser ? signOut(auth) : signInWithPopup(auth, new GoogleAuthProvider()))
-    .catch(e => $("status").textContent = "Sign-in failed: " + e.code);
+    .catch(e => $("status").textContent = "Sign-in failed: " + (hints[e.code] || e.code));
 
 onAuthStateChanged(auth, user => {
   stop?.();
   $("list").replaceChildren();
-  $("dash").hidden = !user;
+  $("uid").textContent = "";
   $("auth").textContent = user ? "Sign out" : "Sign in with Google";
   $("status").textContent = user ? "" : "Sign in to see your money.";
   if (!user) return;
