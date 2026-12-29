@@ -20,8 +20,27 @@ export function parseMessage(text = "") {
 const CHARS = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
 export const pushTime = id => [...id.slice(0, 8)].reduce((t, c) => t * 64 + CHARS.indexOf(c), 0);
 
-export function monthTotals(entries, now = new Date()) {
-  const totals = { income: 0, expense: 0, invest: 0 };
+export const CATEGORIES = ["Food", "Groceries", "Travel", "Shopping", "Bills", "Health", "Rent/EMI", "Others"];
+const RULES = [
+  ["Food", /swiggy|zomato|restaurant|cafe|hotel|bakery|domino/i],
+  ["Groceries", /grocer|bigbasket|blinkit|zepto|dmart|supermarket|kirana/i],
+  ["Travel", /uber|\bola\b|rapido|irctc|redbus|petrol|fuel|fastag|metro|indigo/i],
+  ["Shopping", /amazon|flipkart|myntra|ajio|meesho/i],
+  ["Bills", /electricity|recharge|airtel|\bjio\b|broadband|water bill|\bgas\b|netflix/i],
+  ["Health", /pharm|medical|hospital|apollo|clinic/i],
+  ["Rent/EMI", /\brent\b|\bemi\b|loan/i]
+];
+
+// Payee name, so one correction applies to later payments to the same place
+export function merchant(text) {
+  const m = text.match(/(?:\bat|\bto|\btowards|\bInfo:?|\bon \d{1,2}-\w{3}-\d{2,4} on|;)\s+(?!(?:a\/c|ac|acct|your)\b)([A-Za-z][A-Za-z0-9&' _-]{2,30}?)(?=\s+(?:on|ref|upi|via|credited|from)\b|[.,;]|$)/i);
+  return m ? m[1].trim().toLowerCase() : "";
+}
+
+export const categorise = text => RULES.find(r => r[1].test(text))?.[0] || "Others";
+
+export function monthList(entries, now = new Date()) {
+  const list = [];
   const seen = new Map();
   for (const [id, { text }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const p = parseMessage(text);
@@ -32,7 +51,13 @@ export function monthTotals(entries, now = new Date()) {
     // Same reference, or identical text within 2 minutes, counts once
     const duplicate = seen.has(key) && (p.ref || time - seen.get(key) < 120000);
     seen.set(key, time);
-    if (!duplicate) totals[p.type] += p.amount;
+    if (!duplicate) list.push({ id, text, date, ...p });
   }
+  return list;
+}
+
+export function monthTotals(entries, now) {
+  const totals = { income: 0, expense: 0, invest: 0 };
+  for (const t of monthList(entries, now)) totals[t.type] += t.amount;
   return totals;
 }

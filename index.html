@@ -20,6 +20,10 @@ button{background:var(--accent);color:var(--bg);border:0;border-radius:99px;padd
 .track{height:10px;border-radius:5px;background:#24384f;margin:6px 0 12px}
 .track i{display:block;height:100%;width:0;border-radius:5px;background:#fb923c}
 .track.inv i{background:#38bdf8}
+input,select{font:inherit;background:var(--card);color:var(--ink);border:1px solid #2b4666;border-radius:8px;padding:8px}
+#donut{width:200px;height:200px;border-radius:50%;margin:12px auto;background:#24384f;-webkit-mask:radial-gradient(transparent 58%,#000 59%);mask:radial-gradient(transparent 58%,#000 59%)}
+#cats button{display:flex;justify-content:space-between;gap:8px;width:100%;margin-bottom:6px;background:var(--card);color:var(--ink);border-left:8px solid;border-radius:8px;font-weight:400}
+li select{display:block;margin-top:8px}
 ul{list-style:none;padding:0;display:grid;gap:8px}
 li{background:var(--card);border-radius:12px;padding:14px;overflow-wrap:anywhere}
 small{color:var(--mute);overflow-wrap:anywhere}
@@ -34,6 +38,7 @@ small{color:var(--mute);overflow-wrap:anywhere}
 <main>
   <p id="status">Sign in to see your money.</p>
   <section id="dash">
+    <p><label>Month <input type="month" id="month"></label></p>
     <div class="hero">Left this month<b id="left">₹0</b></div>
     <div class="bars">
       <div class="row"><span>Income</span><b id="income">₹0</b></div>
@@ -42,7 +47,10 @@ small{color:var(--mute);overflow-wrap:anywhere}
       <div class="row"><span>Investments</span><b id="invest">₹0</b></div>
       <div class="track inv"><i id="investBar"></i></div>
     </div>
-    <h2>Recent messages</h2>
+    <h2>Spending by category</h2>
+    <div id="donut" role="img" aria-label="Spending by category"></div>
+    <div id="cats"></div>
+    <h2 id="listTitle">Messages</h2>
     <ul id="list"></ul>
     <small id="uid"></small>
   </section>
@@ -51,9 +59,9 @@ small{color:var(--mute);overflow-wrap:anywhere}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
 
-import { monthTotals } from "./parser.js";
+import { CATEGORIES, categorise, merchant, monthList, parseMessage, pushTime } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -68,7 +76,65 @@ const app = initializeApp({
 const auth = getAuth(app);
 const db = getDatabase(app);
 const $ = id => document.getElementById(id);
-let stop;
+let stop, stopCats;
+let entries = [], saved = {}, picked = "";
+const COLORS = ["#fb923c", "#4ade80", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
+const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+$("month").value = monthKey(new Date());
+$("month").onchange = () => { picked = ""; render(); };
+
+const keyFor = t => (merchant(t.text) || t.id).replace(/[.#$\[\]\/]/g, " ");
+const categoryOf = t => saved[keyFor(t)] || categorise(t.text);
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+function render() {
+  const [y, m] = ($("month").value || monthKey(new Date())).split("-").map(Number);
+  const list = monthList(entries, new Date(y, m - 1, 1));
+  const totals = { income: 0, expense: 0, invest: 0 };
+  const byCat = {};
+  for (const t of list) {
+    totals[t.type] += t.amount;
+    if (t.type === "expense") byCat[categoryOf(t)] = (byCat[categoryOf(t)] || 0) + t.amount;
+  }
+  show(totals);
+
+  let start = 0;
+  const slices = [], buttons = [];
+  CATEGORIES.forEach((c, i) => {
+    if (!byCat[c]) return;
+    const pct = byCat[c] / totals.expense * 100;
+    slices.push(`${COLORS[i]} ${start}% ${start += pct}%`);
+    const b = el("button", "");
+    b.style.borderColor = COLORS[i];
+    b.append(el("span", c), el("span", "₹" + byCat[c].toLocaleString("en-IN") + " (" + Math.round(pct) + "%)"));
+    b.setAttribute("aria-pressed", picked === c);
+    b.onclick = () => { picked = picked === c ? "" : c; render(); };
+    buttons.push(b);
+  });
+  $("donut").style.background = slices.length ? `conic-gradient(${slices})` : "#24384f";
+  $("cats").replaceChildren(...buttons);
+
+  // Messages the parser skipped still show, so nothing is hidden
+  const rows = picked
+    ? list.filter(t => t.type === "expense" && categoryOf(t) === picked)
+    : entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
+        .filter(t => monthKey(t.date) === $("month").value);
+  $("listTitle").textContent = picked ? picked + " expenses" : "Messages";
+  $("status").textContent = rows.length ? "" : "No messages in this month.";
+  $("list").replaceChildren(...[...rows].reverse().map(t => {
+    const li = el("li", t.text);
+    if (parseMessage(t.text)?.type === "expense") {
+      const s = el("select", "");
+      s.setAttribute("aria-label", "Category");
+      s.append(...CATEGORIES.map(c => el("option", c)));
+      s.value = categoryOf(t);
+      s.onchange = () => set(ref(db, "categories/" + keyFor(t)), s.value)
+        .catch(() => $("status").textContent = "Not saved. Add the categories rule in Firebase.");
+      li.append(s);
+    }
+    return li;
+  }));
+}
 
 function show({ income = 0, expense = 0, invest = 0 } = {}) {
   const money = n => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -94,6 +160,10 @@ $("auth").onclick = () =>
 
 onAuthStateChanged(auth, user => {
   stop?.();
+  stopCats?.();
+  entries = []; saved = {}; picked = "";
+  $("donut").style.background = "#24384f";
+  $("cats").replaceChildren();
   show();
   $("list").replaceChildren();
   $("uid").textContent = "";
@@ -102,17 +172,12 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
   $("uid").textContent = "Your UID: " + user.uid;
 
+  stopCats = onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; render(); },
+    () => $("status").textContent = "Add the categories rule in Firebase.");
   stop = onValue(ref(db, "inbox"), snap => {
-    const entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))
+    entries = Object.values(snap.val() || {}).flatMap(s => Object.entries(s))
       .sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    show(monthTotals(entries));
-    const rows = entries.slice(-20).reverse().map(e => e[1]);
-    $("status").textContent = rows.length ? "" : "No messages yet. Send a test message to your iPhone.";
-    $("list").replaceChildren(...rows.map(r => {
-      const li = document.createElement("li");
-      li.textContent = r.text;
-      return li;
-    }));
+    render();
   }, () => $("status").textContent = "Access denied. Add your UID to the database rules.");
 });
 </script>
