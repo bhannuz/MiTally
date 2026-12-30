@@ -173,6 +173,29 @@ dialog.pop .seg{background:var(--bg)}
 #chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 #chips button{border-radius:14px;padding:3px 12px;font-size:13px}
 #chips button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+#analytics{max-width:760px;margin:0 auto}
+#analytics #stepper{gap:6px}
+#view{background:var(--lime);color:var(--bg);font-weight:700;border-radius:18px;min-width:84px;margin-right:auto}
+#analytics #period{background:none;font-weight:600}
+#hero{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:20px;padding:14px 16px;margin-top:10px}
+#kind{background:none;padding:0;color:var(--mute);font-size:13px}
+#spent{display:block;font-size:clamp(22px,7vw,32px)}
+#change{margin:4px 0 0;font-size:12px;color:var(--k)}
+#ring{width:104px;height:104px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative}
+#ring::before{content:"";position:absolute;inset:18px;border-radius:50%;background:var(--card)}
+#ringCount{position:relative}
+#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#apps button{background:var(--card);border-top:3px solid;border-radius:8px;padding:4px 8px;text-align:left;font-size:11px;line-height:1.4;overflow:hidden}
+#apps span{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#apps b{font-size:13px}
+#apps button[aria-expanded=true]{background:var(--ind)}
+.open{background:var(--card);border-radius:14px;padding:8px;margin:6px 0 10px}
+.catHead{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:10px;margin-top:8px}
+.catHead i{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-weight:700;color:var(--bg)}
+.catHead small{display:block}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chips button{border-radius:14px;padding:3px 12px;font-size:13px}
+.chips button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -205,19 +228,14 @@ dialog.pop .seg{background:var(--bg)}
   </section>
 
   <section id="analytics" hidden>
-    <div class="filters">
-      <button id="periodButton" aria-haspopup="dialog"></button>
-      <select id="kind" aria-label="Show"><option value="expense">Expense</option><option value="income">Income</option></select>
+    <div id="stepper"><button id="view"></button><button id="prev" aria-label="Previous">&#8249;</button><button id="period"></button><button id="next" aria-label="Next">&#8250;</button></div>
+    <div id="hero">
+      <div><button id="kind" title="Switch Expense or Income"></button><b id="spent"></b><p id="change"></p></div>
+      <div id="ring"><b id="ringCount"></b></div>
     </div>
-    <b id="spent"></b><p id="peak"></p>
-    <div id="spark" role="img" aria-label="Amount over time"></div>
-    <div class="two">
-      <div><h2 id="catsTitle">Categories</h2><div id="cats"></div></div>
-      <div>
-        <div id="paidBox"><h2>Paid using</h2><div id="apps" class="grid"></div></div>
-        <p><button id="csv">Download CSV</button></p>
-      </div>
-    </div>
+    <div id="paidBox"><h2>Paid using</h2><div id="apps"></div><div id="paidList"></div></div>
+    <h2 id="catsTitle">Categories</h2><div id="cats"></div>
+    <p><button id="csv">Download CSV</button></p>
   </section>
 
 </main>
@@ -233,21 +251,10 @@ dialog.pop .seg{background:var(--bg)}
   <h2>Payee rules</h2><div id="rules"></div>
 </dialog>
 
-<dialog id="periodBox" class="pop" aria-label="Choose period">
-  <div id="view" class="seg" role="group" aria-label="Period">
-    <button data-view="day" aria-pressed="true">Day</button>
-    <button data-view="month" aria-pressed="false">Month</button>
-    <button data-view="year" aria-pressed="false">Year</button>
-  </div>
-  <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><b id="period"></b><button id="next" aria-label="Next">&#8250;</button></div>
+<dialog id="periodBox" class="pop" aria-label="Choose a date">
   <p id="compare"></p>
-  <div id="calendar"></div><div id="tiles"></div><div id="bars"></div>
-  <p><button id="donePeriod">Done</button></p>
-</dialog>
-
-<dialog id="sheet" aria-labelledby="sheetTitle">
-  <div class="sheetHead"><h2 id="sheetTitle"></h2><button id="closeSheet" aria-label="Close">&#215;</button></div>
-  <b id="sheetTotal"></b><div id="chips"></div><ul id="sheetList"></ul>
+  <div id="calendar"></div>
+  <p><button id="donePeriod">Close</button></p>
 </dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle">
@@ -287,7 +294,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let open = null, showAll = false, view = "day", past = {}, pending = null, inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
+let open = null, showAll = false, view = "month", past = {}, pending = null, inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -530,132 +537,78 @@ const setMonth = d => { $("month").value = monthKey(d); day = -1; picked = ""; o
 // Long lists are cut so a whole year stays quick to open
 const lines = items => [...items.slice(0, 50).map(message), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
 
-function renderPeriod(now, all, selected) {
-  const today = new Date(), y = now.getFullYear();
-  const choice = (label, value, on, act) => {
-    const b = el("button");
-    b.append(el("span", label), el("b", value ? short(value) : "–"));
-    b.setAttribute("aria-pressed", on);
-    b.onclick = () => { act(); render(); };
-    return b;
-  };
-  $("calendar").replaceChildren();
-  $("tiles").replaceChildren();
-  $("bars").replaceChildren();
-  $("prev").disabled = view === "year";
-  $("next").disabled = view === "year" || (view === "month" ? y >= today.getFullYear() : monthKey(now) >= monthKey(today));
-  $("compare").hidden = view !== "day";
-  if (view === "day") renderDays(now, all, selected);
-  if (view === "month") $("tiles").append(...Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(y, i, 1), on = i === now.getMonth();
-    // A second tap on the chosen month opens its days
-    const b = choice(d.toLocaleDateString("en-IN", { month: "short" }), sum(ofKind(d)), on, () => { if (on) view = "day"; setMonth(d); });
-    b.disabled = d > today;
-    return b;
-  }));
-  if (view === "year") {
-    const first = entries.length ? new Date(pushTime(entries[0][0])).getFullYear() : today.getFullYear();
-    const years = Array.from({ length: today.getFullYear() - first + 1 }, (_, i) => today.getFullYear() - i).map(n => [n, sum(yearList(n))]);
-    const max = Math.max(...years.map(v => v[1]), 1);
-    $("bars").append(...years.map(([n, v]) => {
-      const b = el("button");
-      b.append(el("span", String(n)), bar(v / max), el("span", short(v)));
-      b.setAttribute("aria-pressed", n === y);
-      b.onclick = () => {
-        if (n === y) view = "month";
-        setMonth(new Date(n, n === today.getFullYear() ? today.getMonth() : now.getMonth(), 1));
-        render();
-      };
-      return b;
-    }));
-  }
-}
-
-// The panel of entries behind one category or payment method
-function renderSheet(list) {
-  if (!open) return;
-  const category = open.type === "cat";
-  const mine = list.filter(t => (category ? groupOf(t) : viaOf(t) || "Not known") === open.name).reverse();
-  const part = category ? t => kind === "expense" ? subOf(t) || "Other" : "" : categoryOf;
+// Entries for one category or payment method, shown on the page itself
+function entryList(mine, part) {
   const parts = [...new Set(mine.map(part))].filter(Boolean);
   if (!parts.includes(open.filter)) open.filter = "";
-  const shownList = open.filter ? mine.filter(t => part(t) === open.filter) : mine;
-  $("sheetTitle").textContent = open.name;
-  $("sheetTotal").textContent = money(sum(shownList));
-  $("chips").replaceChildren(...(parts.length > 1 ? ["", ...parts] : []).map(x => {
+  const chips = el("div", "", "chips"), ul = el("ul");
+  if (parts.length > 1) chips.append(...["", ...parts].map(x => {
     const chip = el("button", x || "All");
     chip.setAttribute("aria-pressed", x === open.filter);
     chip.onclick = () => { open.filter = x; render(); };
     return chip;
   }));
-  const at = $("sheet").scrollTop;
-  $("sheetList").replaceChildren(...lines(shownList));
-  if (!shownList.length) $("sheetList").append(el("li", "No entries left here."));
-  $("sheet").scrollTop = at;
+  ul.append(...lines(open.filter ? mine.filter(t => part(t) === open.filter) : mine));
+  const box = el("div", "", "open");
+  box.append(chips, ul);
+  return box;
 }
-const showSheet = (type, name) => { open = { type, name, filter: "" }; render(); $("sheet").scrollTop = 0; $("sheet").showModal(); };
+const toggle = (type, name) => { open = open?.type === type && open.name === name ? null : { type, name, filter: "" }; render(); };
 
 function renderAnalytics() {
-  const now = month(), today = new Date(), y = now.getFullYear();
+  const now = month(), y = now.getFullYear(), m = now.getMonth();
   const all = ofKind(now);
   $("analytics").style.setProperty("--k", kind === "income" ? "#a3e635" : "#fb923c");
-  $("sheet").style.setProperty("--k", kind === "income" ? "#a3e635" : "#fb923c");
-  $("kind").value = kind;
-  document.querySelectorAll("#view button").forEach(o => o.setAttribute("aria-pressed", o.dataset.view === view));
-  // The whole month shows until a date is picked
   const selected = view === "day" && day > 0 ? day : 0;
-  const list = view === "year" ? yearList(y) : selected ? all.filter(t => t.date.getDate() === selected) : all, total = sum(list);
-  renderPeriod(now, all, selected);
-  const monthName = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  const dayName = n => new Date(y, now.getMonth(), n).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  $("period").textContent = view === "day" ? monthName : view === "month" ? String(y) : "All years";
-  $("periodButton").textContent = (view === "year" ? String(y) : selected ? dayName(selected) + " " + y : monthName) + " \u25BE";
+  const onDay = (date, n) => ofKind(date).filter(t => t.date.getDate() === n);
+  const list = view === "year" ? yearList(y) : selected ? onDay(now, selected) : all, total = sum(list);
+  if (view === "day") renderDays(now, all, selected);
+  const short_ = (d, options) => d.toLocaleDateString("en-IN", options);
+  $("view").textContent = { month: "Month", year: "Year", day: "Day" }[view];
+  $("period").textContent = view === "year" ? String(y) : view === "month" ? short_(now, { month: "short", year: "numeric" }) : short_(new Date(y, m, selected || 1), { day: "numeric", month: "short", year: "numeric" });
+  $("next").disabled = view === "year" ? y >= new Date().getFullYear() : view === "month" ? monthKey(now) >= monthKey(new Date()) : new Date(y, m, selected + 1) > new Date();
+  $("kind").textContent = (kind === "income" ? "Received" : "Spent") + " \u21C4";
   $("spent").textContent = money(total);
 
-  const yearly = view === "year";
-  const by = group(yearly ? list : all, t => yearly ? t.date.getMonth() : t.date.getDate() - 1);
-  const size = yearly ? 12 : new Date(y, now.getMonth() + 1, 0).getDate();
-  const values = Array.from({ length: size }, (_, i) => by[i] || 0), max = Math.max(...values, 1);
-  const top = values.indexOf(Math.max(...values)), marked = selected ? selected - 1 : top;
-  $("spark").replaceChildren(...values.map((v, i) => {
-    const column = el("i", "", i === marked && v ? "on" : "");
-    column.style.height = Math.max(4, v / max * 100) + "%";
-    column.title = (yearly ? new Date(y, i, 1).toLocaleDateString("en-IN", { month: "short" }) : dayName(i + 1)) + ": " + money(v);
-    return column;
-  }));
-  $("peak").textContent = !values[top] || selected ? "" : `${money(values[top])} ${yearly ? "in " + new Date(y, top, 1).toLocaleDateString("en-IN", { month: "long" }) + ", the highest month" : "on " + dayName(top + 1) + ", the highest day"}`;
+  const before = new Date(y, m, selected - 1);
+  const old = sum(view === "year" ? yearList(y - 1) : view === "month" ? ofKind(new Date(y, m - 1, 1)) : onDay(new Date(before.getFullYear(), before.getMonth(), 1), before.getDate()));
+  const than = view === "year" ? String(y - 1) : view === "month" ? short_(new Date(y, m - 1, 1), { month: "short" }) : short_(before, { day: "numeric", month: "short" });
+  $("change").textContent = old ? `${Math.round(Math.abs(total - old) / old * 100)}% ${total >= old ? "more" : "less"} than ${than}` : "";
 
   const groups = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
-  $("catsTitle").textContent = kind === "income" ? "Received from" : "Categories";
-  $("cats").replaceChildren(...(showAll ? groups : groups.slice(0, 5)).map(([n, v], i) => {
-    const color = kind === "expense" ? colorOf(n) : COLORS[i % COLORS.length];
-    const button = el("button", "", "row"), fill = bar(v / total);
-    fill.firstChild.style.background = color;
-    button.append(...row(n, money(v) + " \u203A", color).childNodes, fill);
-    button.onclick = () => showSheet("cat", n);
-    const limit = view !== "year" && kind === "expense" && Number(catList().find(c => c.n === n)?.b) || 0;
-    if (limit) {
-      const spent = sum(all.filter(t => categoryOf(t) === n));
-      button.append(el("small", `${money(spent)} of ${money(limit)} budget this month`));
-    }
-    return button;
-  }));
-  if (groups.length > 5) {
-    const more = el("button", showAll ? "Show less" : `Show all ${groups.length}`);
-    more.onclick = () => { showAll = !showAll; render(); };
-    $("cats").append(more);
-  }
-  if (!list.length) $("cats").append(el("p", "Nothing recorded for this period."));
+  const color = (n, i) => kind === "expense" ? colorOf(n) : COLORS[i % COLORS.length];
+  let start = 0;
+  const slices = groups.map(([n, v], i) => `${color(n, i)} ${start}% ${start += v / total * 100}%`);
+  $("ring").style.background = slices.length ? `conic-gradient(${slices})` : "var(--ind)";
+  $("ringCount").textContent = groups.length;
 
-  $("apps").replaceChildren(...Object.entries(group(list, t => viaOf(t) || "Not known")).sort((a, b) => b[1] - a[1]).map(([n, v]) => {
-    const tile = el("button", "", "tile");
-    tile.append(el("span", n), el("b", money(v) + " \u203A"));
-    tile.onclick = () => showSheet("via", n);
-    return tile;
+  const methods = Object.entries(group(list, t => viaOf(t) || "Not known")).sort((a, b) => b[1] - a[1]);
+  $("apps").replaceChildren(...methods.map(([n, v], i) => {
+    const card = el("button");
+    card.style.borderTopColor = COLORS[i % COLORS.length];
+    card.setAttribute("aria-expanded", open?.type === "via" && open.name === n);
+    card.append(el("span", n), el("b", money(v)));
+    card.onclick = () => toggle("via", n);
+    return card;
   }));
-  // "Paid using" only makes sense for spending
   $("paidBox").hidden = kind === "income";
-  renderSheet(list);
+  $("paidList").replaceChildren();
+  if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).reverse(), categoryOf));
+
+  $("catsTitle").textContent = kind === "income" ? "Received from" : "Categories";
+  $("cats").replaceChildren(...groups.flatMap(([n, v], i) => {
+    const head = el("button", "", "catHead"), icon = el("i", n[0].toUpperCase()), name = el("span");
+    const expanded = open?.type === "cat" && open.name === n;
+    icon.style.background = color(n, i);
+    name.append(el("b", n), el("small", `${Math.round(v / total * 100)}% of total`));
+    const limit = view !== "year" && kind === "expense" && Number(catList().find(c => c.n === n)?.b) || 0;
+    if (limit) name.append(el("small", `${money(sum(all.filter(t => categoryOf(t) === n)))} of ${money(limit)} budget this month`));
+    head.append(icon, name, el("b", `${money(v)} ${expanded ? "\u25B4" : "\u25BE"}`));
+    head.setAttribute("aria-expanded", expanded);
+    head.onclick = () => toggle("cat", n);
+    return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).reverse(), t => kind === "expense" ? subOf(t) || "Other" : "")] : [head];
+  }));
+  if (!list.length) $("cats").append(el("p", "Nothing recorded for this period."));
 }
 
 
@@ -941,22 +894,39 @@ document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   range = b.dataset.range;
   render();
 });
-document.querySelectorAll("#view button").forEach(b => b.onclick = () => { view = b.dataset.view; day = -1; picked = ""; openSub = null; render(); });
-const step = n => { const d = month(); setMonth(new Date(d.getFullYear(), d.getMonth() + n * (view === "month" ? 12 : 1), 1)); if ($("month").value > monthKey(new Date())) $("month").value = monthKey(new Date()); render(); };
-$("prev").onclick = () => step(-1);
-$("next").onclick = () => step(1);
 function setKind(value) {
   kind = value;
   picked = "";
   showAll = false;
 }
-$("kind").onchange = () => { setKind($("kind").value); render(); };
-$("periodButton").onclick = () => $("periodBox").showModal();
+$("kind").onclick = () => { setKind(kind === "expense" ? "income" : "expense"); open = null; render(); };
+// One button moves through Month, Year and Day
+$("view").onclick = () => {
+  view = { month: "year", year: "day", day: "month" }[view];
+  const d = month(), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  day = view !== "day" ? -1 : monthKey(d) === monthKey(new Date()) ? new Date().getDate() : last;
+  open = null;
+  render();
+};
+$("period").onclick = () => { if (view === "day") $("periodBox").showModal(); };
 $("donePeriod").onclick = () => $("periodBox").close();
-// Picking a date is the whole choice, so the panel closes
+// Picking a date is the whole choice, so the calendar closes
 $("calendar").onclick = e => { if (e.target.closest("button")) $("periodBox").close(); };
-$("closeSheet").onclick = () => $("sheet").close();
-$("sheet").onclose = () => { open = null; };
+const step = n => {
+  const d = month(), today = new Date();
+  if (view === "day") {
+    const to = new Date(d.getFullYear(), d.getMonth(), (day > 0 ? day : 1) + n);
+    setMonth(new Date(to.getFullYear(), to.getMonth(), 1));
+    day = to.getDate();
+  } else {
+    const to = new Date(d.getFullYear(), d.getMonth() + n * (view === "year" ? 12 : 1), 1);
+    setMonth(to > today ? new Date(today.getFullYear(), today.getMonth(), 1) : to);
+  }
+  open = null;
+  render();
+};
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
 // "Today" moves on if the app was left open overnight
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
@@ -964,7 +934,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
   day = 0;
   setKind("expense");
-  view = "day";
+  view = "month";
+  open = null;
   // Analytics always opens on today
   if (b.dataset.tab === "analytics") $("month").value = monthKey(new Date());
   render();
@@ -1010,7 +981,6 @@ onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
   $("entry").close();
-  $("sheet").close();
   $("periodBox").close();
   open = null;
   inbox = []; inboxPaths = {}; past = {}; pending = null; saved = {}; picked = ""; day = 0; editing = -1;
