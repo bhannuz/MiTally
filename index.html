@@ -120,7 +120,10 @@ li.raw span{padding-top:16px}
 li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
 .picks select{flex:1;min-width:0}
 .related>.row{width:100%;margin-bottom:6px}
-#add{width:100%;margin-bottom:10px}
+#bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+#bar .seg{margin:0}
+#add{margin-left:auto;padding:6px 14px;font-size:13px}
+#monthBox:not([hidden]){display:block;margin-bottom:12px}
 #entry{position:fixed;inset:0;margin:auto;height:fit-content;width:min(92vw,380px);max-height:90vh;overflow:auto;border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:16px}
 #entry::backdrop{background:#0009}
 #entry label{display:block;margin-bottom:10px;font-size:13px;color:var(--mute)}
@@ -145,11 +148,13 @@ li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
     <button data-tab="home" aria-pressed="true">Home</button>
     <button data-tab="analytics" aria-pressed="false">Analytics</button>
   </nav>
-  <div id="range" class="seg" role="group" aria-label="Show">
-    <button data-range="today" aria-pressed="true">Today</button>
-    <button data-range="month" aria-pressed="false">This month</button>
+  <div id="bar">
+    <div id="range" class="seg" role="group" aria-label="Show">
+      <button data-range="today" aria-pressed="true">Today</button>
+      <button data-range="week" aria-pressed="false">7 days</button>
+    </div>
+    <button id="add" hidden>+ Add</button>
   </div>
-  <button id="add" hidden>+ Add transaction</button>
   <label id="monthBox" hidden>Month <input type="month" id="month"></label>
 
   <section id="home">
@@ -200,7 +205,7 @@ li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
 <dialog id="entry" aria-labelledby="entryTitle">
   <h2 id="entryTitle">Add transaction</h2>
   <div id="entryType" class="seg" role="group" aria-label="Type">
-    <button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button>
+    <button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button><button type="button" data-type="invest">Investment</button>
   </div>
   <label>Amount ₹<input id="amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
   <label><span id="nameLabel">To</span><input id="name" maxlength="40"></label>
@@ -377,12 +382,15 @@ function message(t) {
 
 function renderHome() {
   $("add").hidden = !auth.currentUser || $("home").hidden;
-  const today = range === "today", now = new Date(), shown = today ? now : month();
-  const inRange = t => !today || sameDay(t.date, now);
-  $("monthBox").hidden = $("analytics").hidden && today;
-  $("range").hidden = $("home").hidden;
-  $("homeTitle").textContent = today ? "Today" : monthKey(shown) === monthKey(now) ? "This month" : shown.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, shown).filter(inRange), t => t.type) };
+  const today = range === "today", now = new Date();
+  const daysAgo = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+  const yesterday = daysAgo(1), from = daysAgo(today ? 0 : 6);
+  $("monthBox").hidden = $("analytics").hidden;
+  $("bar").hidden = $("home").hidden;
+  $("homeTitle").textContent = today ? "Today" : "Last 7 days";
+  // Seven days can reach into the month before
+  const recent = [new Date(now.getFullYear(), now.getMonth() - 1, 1), now].flatMap(m => monthList(entries, m));
+  const all = { income: 0, expense: 0, invest: 0, ...group(recent.filter(t => t.date >= from), t => t.type) };
   $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"]].map(([n, v, color]) => {
     const tile = el("div", "", "card");
     tile.style.setProperty("--c", color);
@@ -397,17 +405,13 @@ function renderHome() {
     d.append(el("summary", label), ...children);
     return d;
   };
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const current = monthKey(shown) === monthKey(now);
-  const monthLabel = shown.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  // An earlier month from the picker shows only that month
   const groups = [
-    ["today", "Today", t => current && sameDay(t.date, now)],
-    ["yesterday", "Yesterday", t => current && sameDay(t.date, yesterday)],
-    [monthKey(shown), monthLabel, t => monthKey(t.date) === monthKey(shown) && !(current && (sameDay(t.date, now) || sameDay(t.date, yesterday)))]
+    ["today", "Today", t => sameDay(t.date, now)],
+    ["yesterday", "Yesterday", t => sameDay(t.date, yesterday)],
+    ["earlier", "Earlier this week", t => t.date < yesterday && !sameDay(t.date, yesterday)]
   ];
   const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
-    .filter(t => groups.some(g => g[2](t))).reverse();
+    .filter(t => t.date >= daysAgo(6)).reverse();
   $("list").replaceChildren(...[["income", "Income"], ["expense", "Expenses"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
     const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
@@ -416,11 +420,11 @@ function renderHome() {
       if (!list.length) return [];
       const ul = el("ul");
       ul.append(...list.map(message));
-      return [fold(type + "-" + key, `${label} (${list.length})`, [ul], key === "today" || !current)];
+      return [fold(type + "-" + key, `${label} (${list.length})`, [ul], key === "today")];
     });
     return [fold(type, `${title} (${items.length})`, inner, type === "income" || type === "expense")];
   }));
-  if (!rows.length) $("list").append(el("p", "No messages to show."));
+  if (!rows.length) $("list").append(el("p", "No messages in the last 7 days."));
 }
 
 function renderAnalytics() {
@@ -618,7 +622,7 @@ const dateValue = d => monthKey(d) + "-" + String(d.getDate()).padStart(2, "0");
 function renderForm() {
   document.querySelectorAll("#entryType button").forEach(o => o.setAttribute("aria-pressed", o.dataset.type === form.type));
   $("nameLabel").textContent = form.type === "income" ? "From" : "To";
-  $("expenseOnly").hidden = form.type === "income";
+  $("expenseOnly").hidden = form.type !== "expense";
   $("chips").replaceChildren(...[...subsOf($("category").value), "+ New"].map(n => {
     const chip = el("button", n);
     chip.type = "button";
@@ -678,9 +682,6 @@ $("saveEntry").onclick = () => {
 document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#range button").forEach(o => o.setAttribute("aria-pressed", o === b));
   range = b.dataset.range;
-  // Both buttons start from the current month; earlier months come from the picker
-  $("month").value = monthKey(new Date());
-  day = 0;
   render();
 });
 $("monthPanel").querySelector("summary").onclick = () => {
