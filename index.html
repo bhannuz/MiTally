@@ -114,6 +114,22 @@ li .note{grid-column:1/-1;grid-row:4;font-size:11px;color:var(--mute)}
 .related li{background:var(--bg)}
 .rule{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .rule span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+li time{position:absolute;grid-area:auto;top:12px;right:10px;font-size:11px}
+li.can-delete time{right:42px}
+li.raw span{padding-top:16px}
+li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
+.picks select{flex:1;min-width:0}
+.related>.row{width:100%;margin-bottom:6px}
+#add{width:100%;margin-bottom:10px}
+#entry{position:fixed;inset:0;margin:auto;height:fit-content;width:min(92vw,380px);max-height:90vh;overflow:auto;border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:16px}
+#entry::backdrop{background:#0009}
+#entry label{display:block;margin-bottom:10px;font-size:13px;color:var(--mute)}
+#entry input,#entry select{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg);color:var(--ink)}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#chips button{font-size:13px;padding:4px 12px;border-radius:14px}
+#chips button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+#entryType button[aria-pressed=true]{background:var(--lime)}
+#entryError:empty{margin:0}
 </style>
 </head>
 <body>
@@ -133,6 +149,7 @@ li .note{grid-column:1/-1;grid-row:4;font-size:11px;color:var(--mute)}
     <button data-range="today" aria-pressed="true">Today</button>
     <button data-range="month" aria-pressed="false">This month</button>
   </div>
+  <button id="add" hidden>+ Add transaction</button>
   <label id="monthBox" hidden>Month <input type="month" id="month"></label>
 
   <section id="home">
@@ -180,11 +197,29 @@ li .note{grid-column:1/-1;grid-row:4;font-size:11px;color:var(--mute)}
   <h2>Payee rules</h2><div id="rules"></div>
 </dialog>
 
+<dialog id="entry" aria-labelledby="entryTitle">
+  <h2 id="entryTitle">Add transaction</h2>
+  <div id="entryType" class="seg" role="group" aria-label="Type">
+    <button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button>
+  </div>
+  <label>Amount ₹<input id="amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+  <label><span id="nameLabel">To</span><input id="name" maxlength="40"></label>
+  <label>Date<input id="date" type="date"></label>
+  <div id="expenseOnly">
+    <label>Category<select id="category"></select></label>
+    <div id="chips" role="group" aria-label="Sub category"></div>
+    <label id="newSubBox" hidden>New sub category<input id="newSub" maxlength="30"></label>
+    <label>Paid using<select id="paid"></select></label>
+  </div>
+  <p id="entryError" role="alert"></p>
+  <button id="saveEntry">Save</button> <button id="cancelEntry">Cancel</button>
+</dialog>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
-import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, parties, payee, pushTime, skipReason } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, skipReason } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -200,7 +235,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
+let inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -214,7 +249,18 @@ const colorOf = name => COLORS[Math.max(0, names().indexOf(name)) % COLORS.lengt
 const clean = key => key.replace(/[.#$\[\]\/]/g, " ");
 const payeeKey = t => clean(payee(t.text).toLowerCase());
 const keyFor = t => payeeKey(t) || t.id;
+const FOOD_SUBS = "Breakfast, Lunch, Dinner, Beverages, Snacks";
+const split = text => [...new Set(String(text || "").split(",").map(w => w.trim()).filter(Boolean))];
+const subsOf = name => { const c = catList().find(c => c.n === name); return split(c?.s ?? (c?.d === "Food" ? FOOD_SUBS : "")); };
+// This payment's own choice first, then what was last chosen for the same payee
+function subOf(t) {
+  const list = subsOf(categoryOf(t)), typed = manual(t.text);
+  const chosen = typed ? [typed.s] : [saved._sub?.[t.id], saved._psub?.[payeeKey(t)]];
+  return chosen.find(x => list.includes(x)) || "";
+}
 function categoryOf(t) {
+  const typed = manual(t.text);
+  if (typed && names().includes(typed.c)) return typed.c;
   const chosen = saved[keyFor(t)] ?? saved[clean(merchant(t.text) || t.id)];
   if (names().includes(chosen)) return chosen;
   const text = t.text.toLowerCase();
@@ -223,7 +269,8 @@ function categoryOf(t) {
 }
 // Sender from the shortcut (if sent) plus the message text
 const source = t => (senders[t.id] || "") + " " + t.text;
-const bankName = t => bankOf(source(t));
+const bankName = t => manual(t.text) ? "Manual" : bankOf(source(t));
+const PAID = [...APPS.map(a => a[0]), "Card", "Net banking", "Cash"];
 const viaOf = t => saved._via?.[t.id] || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
 const failed = () => $("status").textContent = $("note").textContent = "Not saved. Check the Firebase rules.";
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
@@ -293,18 +340,33 @@ function message(t) {
     };
     li.append(el("small", skipReason(t.text)), del);
   }
-  if (info?.type === "income" || info?.type === "expense") li.append(trash(t));
+  // Typed-in entries of any type can be deleted
+  if (info?.type === "income" || info?.type === "expense" || info?.manual) { li.append(trash(t)); li.classList.add("can-delete"); }
+  if (!info) li.classList.add("raw");
   if (info?.type !== "expense") return li;
-  const cat = el("select"), via = el("select");
+  const cat = el("select"), minor = el("select"), via = el("select"), picks = el("div", "", "picks");
+  const typed = manual(t.text);
   cat.setAttribute("aria-label", "Category");
+  minor.setAttribute("aria-label", "Sub category");
   via.setAttribute("aria-label", "Paid using");
   cat.append(...names().map(n => el("option", n)));
   cat.value = categoryOf(t);
-  cat.onchange = () => save(keyFor(t), cat.value);
-  via.append(...[...new Set(["", viaOf(t), ...APPS.map(a => a[0]), "Card", "Net banking", "Cash"])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+  cat.onchange = () => typed ? save(`_manual/${t.id}/c`, cat.value) : save(keyFor(t), cat.value);
+  const subs = subsOf(categoryOf(t));
+  minor.append(...["", ...subs].map(n => Object.assign(el("option", n || "Sub category?"), { value: n })));
+  minor.value = subOf(t);
+  minor.onchange = () => {
+    if (typed) return save(`_manual/${t.id}/s`, minor.value || null);
+    save("_sub/" + t.id, minor.value || null);
+    // Later payments to the same payee start with this one
+    if (payeeKey(t) && minor.value) save("_psub/" + payeeKey(t), minor.value);
+  };
+  via.append(...[...new Set(["", viaOf(t), ...PAID])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
   via.value = viaOf(t);
   via.onchange = () => save("_via/" + t.id, via.value || null);
-  li.append(cat, via, el("small", bankName(t)));
+  picks.append(cat, ...(subs.length ? [minor] : []), via);
+  li.append(picks);
+  if (typed) return li;
   const who = payee(t.text);
   const note = !who ? "No To name found, so a category applies to this payment only."
     : saved[keyFor(t)] ? `Rule: payments to ${who} are ${categoryOf(t)}.`
@@ -314,6 +376,7 @@ function message(t) {
 }
 
 function renderHome() {
+  $("add").hidden = !auth.currentUser || $("home").hidden;
   const today = range === "today", now = new Date(), shown = today ? now : month();
   const inRange = t => !today || sameDay(t.date, now);
   $("monthBox").hidden = $("analytics").hidden && today;
@@ -379,7 +442,7 @@ function renderAnalytics() {
     fill.firstChild.style.background = color;
     button.append(...row(`${open ? "▾" : "▸"} ${n}`, `${money(v)} (${Math.round(v / total * 100)}%)`, color).childNodes, fill);
     button.setAttribute("aria-expanded", open);
-    button.onclick = () => { picked = open ? "" : n; render(); };
+    button.onclick = () => { picked = open ? "" : n; openSub = null; render(); };
     if (!open) return [button];
     const box = el("div", "", "related"), ul = el("ul");
     const limit = kind === "expense" && Number(catList().find(c => c.n === n)?.b) || 0;
@@ -387,8 +450,23 @@ function renderAnalytics() {
       const spent = sum(all.filter(t => categoryOf(t) === n));
       box.append(el("small", `${money(spent)} of ${money(limit)} budget this month`), bar(spent / limit, spent > limit));
     }
-    ul.append(...list.filter(t => groupOf(t) === n).reverse().map(message));
-    box.append(ul);
+    const mine = list.filter(t => groupOf(t) === n).reverse();
+    const bySub = kind === "expense" ? group(mine, subOf) : {};
+    if (Object.keys(bySub).some(Boolean)) {
+      box.append(...Object.entries(bySub).sort((a, b) => b[1] - a[1]).flatMap(([name, value]) => {
+        const shown = openSub === name, line = el("button", "", "row");
+        line.append(...row(`${shown ? "▾" : "▸"} ${name || "No sub category"}`, money(value)).childNodes);
+        line.setAttribute("aria-expanded", shown);
+        line.onclick = () => { openSub = shown ? null : name; render(); };
+        if (!shown) return [line];
+        const items = el("ul");
+        items.append(...mine.filter(t => subOf(t) === name).map(message));
+        return [line, items];
+      }));
+    } else {
+      ul.append(...mine.map(message));
+      box.append(ul);
+    }
     return [button, box];
   }));
   const nothing = kind === "expense" ? "No spending" : "No income";
@@ -447,8 +525,8 @@ function renderRules() {
     pick.setAttribute("aria-label", "Category for " + key);
     pick.onchange = () => save(key, pick.value);
     del.setAttribute("aria-label", "Remove rule for " + key);
-    del.onclick = () => save(key, null);
-    line.append(el("span", key), pick, del);
+    del.onclick = () => { save(key, null); save("_psub/" + key, null); };
+    line.append(el("span", saved._psub?.[key] ? `${key} (${saved._psub[key]})` : key), pick, del);
     return line;
   }));
   if (!keys.length) $("rules").append(el("small", "No rules yet. Choose a category on any expense to create one."));
@@ -464,7 +542,7 @@ function renderEditor() {
     name.prepend(dot);
     const edit = el("button", "✎");
     edit.setAttribute("aria-label", "Edit " + c.n);
-    edit.onclick = () => { editing = i; draft = { ...c }; renderEditor(); };
+    edit.onclick = () => { editing = i; draft = { ...c, s: subsOf(c.n).join(", ") }; renderEditor(); };
     actions.append(edit);
     if (c.n !== "Others") {
       const del = el("button", "×");
@@ -503,16 +581,99 @@ function renderEditor() {
     // Keep earlier corrections when a category is renamed
     const next = { ...saved, _list: copy };
     for (const key in saved) if (!key.startsWith("_") && saved[key] === before) next[key] = name;
+    next._manual = Object.fromEntries(Object.entries(saved._manual || {}).map(([id, m]) => [id, m.c === before ? { ...m, c: name } : m]));
+    // A sub category renamed in place keeps its payments
+    const was = before ? subsOf(before) : [], is = split(draft.s);
+    const renamed = new Map(was.length === is.length ? was.map((x, i) => [x, is[i]]).filter(([x, y]) => !is.includes(x) && !was.includes(y)) : []);
+    const move = (map, ok) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k, renamed.has(v) && ok(k) ? renamed.get(v) : v]));
+    next._psub = move(saved._psub, key => saved[key] === before);
+    next._sub = move(saved._sub, id => entries.some(([e, v]) => e === id && categoryOf({ id, text: v.text }) === before));
+    for (const m of Object.values(next._manual)) if (m.c === name && renamed.has(m.s)) m.s = renamed.get(m.s);
     editing = -1;
     $("note").textContent = "";
     set(ref(db, "categories"), next).catch(failed);
   };
   cancel.onclick = () => { editing = -1; renderEditor(); };
-  form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("b", "Monthly budget ₹", "number"), done, cancel);
+  form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("s", "Sub categories, e.g. Lunch, Dinner"), field("b", "Monthly budget ₹", "number"), done, cancel);
   $("editor").append(el("p"), form);
 }
 
-function render() { renderHome(); renderAnalytics(); renderRules(); }
+// SMS messages and typed-in entries are shown as one list
+function render() {
+  const typed = Object.entries(saved._manual || {});
+  paths = { ...inboxPaths, ...Object.fromEntries(typed.map(([id]) => [id, "categories/_manual/" + id])) };
+  entries = [...inbox, ...typed.map(([id, m]) => [id, { text: "manual:" + JSON.stringify(m) }])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  renderHome(); renderAnalytics(); renderRules();
+}
+
+// An ID in the same shape as Firebase's, carrying the chosen date and time
+function idFor(time) {
+  const chars = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+  let id = "";
+  for (let i = 0; i < 8; i++) { id = chars[time % 64] + id; time = Math.floor(time / 64); }
+  return id + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => chars[n % 64]).join("");
+}
+const dateValue = d => monthKey(d) + "-" + String(d.getDate()).padStart(2, "0");
+
+function renderForm() {
+  document.querySelectorAll("#entryType button").forEach(o => o.setAttribute("aria-pressed", o.dataset.type === form.type));
+  $("nameLabel").textContent = form.type === "income" ? "From" : "To";
+  $("expenseOnly").hidden = form.type === "income";
+  $("chips").replaceChildren(...[...subsOf($("category").value), "+ New"].map(n => {
+    const chip = el("button", n);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", n === "+ New" ? form.adding : !form.adding && n === form.sub);
+    chip.onclick = () => {
+      form.adding = n === "+ New";
+      form.sub = form.adding || form.sub === n ? "" : n;
+      renderForm();
+    };
+    return chip;
+  }));
+  $("newSubBox").hidden = !form.adding;
+}
+$("add").onclick = () => {
+  form = { type: "expense", sub: "", adding: false };
+  for (const id of ["amount", "name", "newSub"]) $(id).value = "";
+  $("entryError").textContent = "";
+  $("date").value = $("date").max = dateValue(new Date());
+  $("category").replaceChildren(...names().map(n => el("option", n)));
+  $("paid").replaceChildren(...PAID.map(n => el("option", n)));
+  $("paid").value = "Cash";
+  renderForm();
+  $("entry").showModal();
+};
+document.querySelectorAll("#entryType button").forEach(b => b.onclick = () => { form.type = b.dataset.type; renderForm(); });
+$("category").onchange = () => { form.sub = ""; form.adding = false; renderForm(); };
+// A payee with a rule fills in its category
+$("name").onchange = () => {
+  const key = clean($("name").value.trim().toLowerCase());
+  if (!names().includes(saved[key])) return;
+  $("category").value = saved[key];
+  form.sub = saved._psub?.[key] || "";
+  form.adding = false;
+  renderForm();
+};
+$("entry").oninput = () => $("entryError").textContent = "";
+$("cancelEntry").onclick = () => $("entry").close();
+$("saveEntry").onclick = () => {
+  const amount = Number($("amount").value), date = $("date").value, now = new Date();
+  if (!(amount > 0)) return $("entryError").textContent = "Enter an amount above 0.";
+  if (!date || date > dateValue(now)) return $("entryError").textContent = "Choose today or an earlier date.";
+  const [y, m, d] = date.split("-");
+  const id = idFor(new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime());
+  const item = { type: form.type, amount, name: $("name").value.trim() };
+  if (form.type === "expense") {
+    item.c = $("category").value;
+    const added = form.adding ? $("newSub").value.replace(/,/g, " ").trim() : "";
+    const list = subsOf(item.c);
+    item.s = list.find(x => x.toLowerCase() === added.toLowerCase()) || added || form.sub;
+    if (item.s && !list.includes(item.s)) save("_list", catList().map(c => c.n === item.c ? { ...c, s: [...list, item.s].join(", ") } : c));
+    save("_via/" + id, $("paid").value);
+  }
+  save("_manual/" + id, item);
+  $("entry").close();
+};
 
 document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#range button").forEach(o => o.setAttribute("aria-pressed", o === b));
@@ -568,8 +729,8 @@ $("refresh").onclick = () => location.reload();
 $("csv").onclick = () => {
   // A leading quote stops spreadsheet programs running message text as a formula
   const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-  const lines = [["Date", "Type", "Amount", "Category", "Bank", "Paid using", "Message"], ...monthList(entries, month()).map(t =>
-    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", bankName(t), viaOf(t), t.text])];
+  const lines = [["Date", "Type", "Amount", "Category", "Sub category", "Bank", "Paid using", "Message"], ...monthList(entries, month()).map(t =>
+    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", t.type === "expense" ? subOf(t) : "", bankName(t), viaOf(t), manual(t.text) ? manual(t.text).name : t.text])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   Object.assign(el("a"), { href: url, download: `mitally-${monthKey(month())}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -588,7 +749,8 @@ $("auth").onclick = () =>
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
-  entries = []; saved = {}; picked = ""; day = 0; editing = -1;
+  $("entry").close();
+  inbox = []; inboxPaths = {}; saved = {}; picked = ""; day = 0; editing = -1;
   render();
   $("editor").replaceChildren();
   showUser(user);
@@ -599,8 +761,8 @@ onAuthStateChanged(auth, user => {
   stops = [
     onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; renderEditor(); render(); }, denied),
     onValue(ref(db, "inbox"), snap => {
-      paths = {}; senders = {};
-      entries = Object.entries(snap.val() || {}).flatMap(([secret, group]) => Object.entries(group).map(e => (paths[e[0]] = `inbox/${secret}/${e[0]}`, e)))
+      inboxPaths = {}; senders = {};
+      inbox = Object.entries(snap.val() || {}).flatMap(([secret, group]) => Object.entries(group).map(e => (inboxPaths[e[0]] = `inbox/${secret}/${e[0]}`, e)))
         .filter(e => String(e[1]?.text ?? "").trim())
         .map(e => (senders[e[0]] = e[1].from, e))
         .sort((a, b) => (a[0] < b[0] ? -1 : 1));

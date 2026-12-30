@@ -9,7 +9,11 @@ const INCOME = /^(credited|received|deposited|refunded|refund|cashback|credit|cr
 const INVEST = /\b(sip|mutual fund|zerodha|groww|upstox|kuvera|ppf|nps|recurring deposit|fixed deposit|indian clearing)\b/i;
 const REF = /\b(?:ref(?:erence)?|utr|rrn|upi)\b[\s.:#/-]*(?:no\.?|id)?[\s.:#/-]*(\d{9,})/i;
 
+export const manual = text => text?.startsWith("manual:") ? JSON.parse(text.slice(7)) : null;
+
 export function parseMessage(text = "") {
+  const own = manual(text);
+  if (own) return { type: own.type, amount: own.amount, manual: true };
   if (IGNORE.test(text)) return null;
   const amount = AMOUNTS.map(r => text.match(r)).find(Boolean);
   const action = text.match(ACTION);
@@ -50,7 +54,7 @@ export function monthList(entries, now = new Date()) {
     const time = pushTime(id);
     const date = new Date(time);
     if (!p || date.getMonth() !== now.getMonth() || date.getFullYear() !== now.getFullYear()) continue;
-    const key = p.ref ? p.ref + p.type + p.amount : text;
+    const key = p.manual ? id : p.ref ? p.ref + p.type + p.amount : text;
     // Same reference, or identical text within 2 minutes, counts once
     const duplicate = seen.has(key) && (p.ref || time - seen.get(key) < 120000);
     seen.set(key, time);
@@ -84,10 +88,12 @@ const UPI_PATH = /\bUPI\/(?:P2[AM]\/)?\d{6,}\/([A-Za-z][\w .&']{1,30}?)(?=[\/.,;
 const nameAfter = (text, lead) => text.match(new RegExp("(?:" + lead + ")\\s+(?!(?:a\\/c|ac|acct|account|your|card|rs|inr|vpa|block|report|dispute)\\b)([A-Za-z][\\w&' -]{2,30}?)(?=\\s+(?:on|ref|upi|via|credited|debited|from|to)\\b|[.,;]|$)", "i"))?.[1].trim();
 
 // Who was paid: a UPI ID or a name, as written in the message
-export const payee = text => text.match(VPA)?.[1] || text.match(UPI_PATH)?.[1].trim() || nameAfter(text, "\\bat|\\bto|\\btowards|\\bInfo:?|;") || merchant(text).replace(/^(?:block|report|dispute)\b.*/, "");
+export const payee = text => manual(text) ? manual(text).name : text.match(VPA)?.[1] || text.match(UPI_PATH)?.[1].trim() || nameAfter(text, "\\bat|\\bto|\\btowards|\\bInfo:?|;") || merchant(text).replace(/^(?:block|report|dispute)\b.*/, "");
 
 // From/To for display, using only what the message says
 export function parties(text, type, bank) {
+  const typed = manual(text);
+  if (typed) return type === "income" ? { from: typed.name || "Not given", to: "You" } : { from: "You", to: typed.name || "Not given" };
   const digits = text.match(/(?:a\/c|acct?|account|card)\s*(?:no\.?\s*)?[x*]*(\d{3,6})\b/i)?.[1];
   const own = (bank === "Other bank" ? "Your account" : bank) + (digits ? " ••" + digits : "");
   return type === "income"
