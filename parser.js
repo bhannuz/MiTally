@@ -46,19 +46,28 @@ export function merchant(text) {
 
 export const categorise = text => RULES.find(r => r[1].test(text))?.[0] || "Others";
 
-export function monthList(entries, now = new Date()) {
-  const list = [];
-  const seen = new Map();
+// Maps each repeat to the first copy: same reference number, or identical text within 2 minutes.
+// Typed-in entries are never merged.
+export function repeats(entries) {
+  const found = new Map(), seen = new Map();
   for (const [id, { text }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const p = parseMessage(text);
-    const time = pushTime(id);
-    const date = new Date(time);
-    if (!p || date.getMonth() !== now.getMonth() || date.getFullYear() !== now.getFullYear()) continue;
-    const key = p.manual ? id : p.ref ? p.ref + p.type + p.amount : text;
-    // Same reference, or identical text within 2 minutes, counts once
-    const duplicate = seen.has(key) && (p.ref || time - seen.get(key) < 120000);
-    seen.set(key, time);
-    if (!duplicate) list.push({ id, text, date, ...p });
+    if (!p || p.manual) continue;
+    const key = p.ref ? p.ref + p.type + p.amount : text, time = pushTime(id), first = seen.get(key);
+    if (first && (p.ref || time - first.time < 120000)) {
+      found.set(id, first.id);
+      first.time = time;
+    } else seen.set(key, { id, time });
+  }
+  return found;
+}
+
+export function monthList(entries, now = new Date()) {
+  const skip = repeats(entries), list = [];
+  for (const [id, { text }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const p = parseMessage(text);
+    const date = new Date(pushTime(id));
+    if (p && !skip.has(id) && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) list.push({ id, text, date, ...p });
   }
   return list;
 }

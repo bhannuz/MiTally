@@ -233,7 +233,7 @@ li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;back
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
-import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, skipReason } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -332,7 +332,7 @@ function trash(t) {
       button.setAttribute("aria-label", "Tap again to delete");
       return;
     }
-    set(ref(db, paths[t.id]), null).catch(() => $("status").textContent = "Not deleted. Check the database rules.");
+    Promise.all([paths[t.id]].flat().map(path => set(ref(db, path), null))).catch(() => $("status").textContent = "Not deleted. Check the database rules.");
   };
   button.onblur = reset;
   return button;
@@ -661,6 +661,9 @@ function render() {
   const typed = Object.entries(saved._manual || {});
   paths = { ...inboxPaths, ...Object.fromEntries(typed.map(([id]) => [id, "categories/_manual/" + id])) };
   entries = [...inbox, ...typed.map(([id, m]) => [id, { text: "manual:" + JSON.stringify(m) }])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const copies = repeats(entries);
+  for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
+  entries = entries.filter(e => !copies.has(e[0]));
   renderHome(); renderAnalytics(); renderRules();
 }
 
@@ -707,6 +710,15 @@ $("saveEntry").onclick = () => {
   const [y, m, d] = date.split("-");
   const id = idFor(new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime());
   const item = { type: form.type, amount, name: $("name").value.trim() };
+  const twin = entries.some(([e, v]) => {
+    const p = parseMessage(v.text), who = payee(v.text) || "";
+    return p?.type === item.type && p.amount === amount && dateValue(new Date(pushTime(e))) === date && who.toLowerCase() === item.name.toLowerCase();
+  });
+  const signature = [item.type, amount, date, item.name].join("|");
+  if (twin && form.confirmed !== signature) {
+    form.confirmed = signature;
+    return $("entryError").textContent = "This transaction is already there. Tap Save again to add it anyway.";
+  }
   if (form.type === "expense") {
     item.c = form.c;
     item.s = form.sub;
