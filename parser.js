@@ -49,15 +49,26 @@ export const categorise = text => RULES.find(r => r[1].test(text))?.[0] || "Othe
 // Maps each repeat to the first copy: same reference number, or identical text within 2 minutes.
 // Typed-in entries are never merged.
 export function repeats(entries) {
-  const found = new Map(), seen = new Map();
-  for (const [id, { text }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  const found = new Map(), seen = new Map(), recent = [];
+  for (const [id, { text, from }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const p = parseMessage(text);
     if (!p || p.manual) continue;
     const key = p.ref ? p.ref + p.type + p.amount : text, time = pushTime(id), first = seen.get(key);
     if (first && (p.ref || time - first.time < 120000)) {
       found.set(id, first.id);
       first.time = time;
-    } else seen.set(key, { id, time });
+      continue;
+    }
+    // One SMS and one email about the same amount, close together, are one payment
+    const email = String(from || "").includes("@");
+    const twin = recent.find(r => !r.paired && r.email !== email && r.type === p.type && r.amount === p.amount && time - r.time < 600000 && !(r.ref && p.ref && r.ref !== p.ref));
+    if (twin) {
+      twin.paired = true;
+      found.set(id, twin.id);
+      continue;
+    }
+    seen.set(key, { id, time });
+    recent.push({ id, time, email, ...p });
   }
   return found;
 }
@@ -78,7 +89,7 @@ export function monthTotals(entries, now) {
   return totals;
 }
 
-export const BANKS = [["HDFC", /hdfc/i], ["ICICI", /icic/i], ["Axis", /axis\s?bank|axisbk/i], ["SBI", /\bsbi\b|sbiinb|sbiupi|sbipsg|state bank/i], ["Kotak", /kotak/i], ["Yes Bank", /yes\s?bank/i], ["IDFC First", /idfc/i], ["IndusInd", /indusind/i], ["PNB", /\bpnb\b|punjab national/i], ["Bank of Baroda", /bank of baroda|\bbob\b/i], ["Canara", /canara/i], ["Union Bank", /union bank/i]];
+export const BANKS = [["HDFC", /hdfc/i], ["ICICI", /icic/i], ["Axis", /axis[\s.]?bank|axisbk/i], ["SBI", /\bsbi\b|sbiinb|sbiupi|sbipsg|state bank/i], ["Kotak", /kotak/i], ["Yes Bank", /yes\s?bank/i], ["IDFC First", /idfc/i], ["IndusInd", /indusind/i], ["PNB", /\bpnb\b|punjab national/i], ["Bank of Baroda", /bank of baroda|\bbob\b/i], ["Canara", /canara/i], ["Union Bank", /union bank/i]];
 export const APPS = [["PhonePe", /phone\s?pe/i], ["GPay", /g\s?pay|google\s?pay/i], ["Paytm", /paytm/i], ["Amazon Pay", /amazon\s?pay/i], ["CRED", /\bcred\b/i], ["BHIM", /\bbhim\b/i]];
 // The name that appears first in the message is usually the sender's own
 const first = (list, text) => list.map(([n, r]) => [n, text.search(r)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
