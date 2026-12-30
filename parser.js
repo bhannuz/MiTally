@@ -78,12 +78,19 @@ export function skipReason(text = "") {
   return "No word such as credited or debited";
 }
 
+const VPA = /(?:\bto|\bat|\btowards|\bvpa|;)[\s:]*(?:vpa\s+)?([a-z0-9][\w.-]*@[a-z]{2,})/i;
+const UPI_PATH = /\bUPI\/(?:P2[AM]\/)?\d{6,}\/([A-Za-z][\w .&']{1,30}?)(?=[\/.,;\r\n-]|$)/i;
+// First name after a lead word such as "to" or "from"
+const nameAfter = (text, lead) => text.match(new RegExp("(?:" + lead + ")\\s+(?!(?:a\\/c|ac|acct|account|your|card|rs|inr|vpa|block|report|dispute)\\b)([A-Za-z][\\w&' -]{2,30}?)(?=\\s+(?:on|ref|upi|via|credited|debited|from|to)\\b|[.,;]|$)", "i"))?.[1].trim();
+
+// Who was paid: a UPI ID or a name, as written in the message
+export const payee = text => text.match(VPA)?.[1] || text.match(UPI_PATH)?.[1].trim() || nameAfter(text, "\\bat|\\bto|\\btowards|\\bInfo:?|;") || merchant(text).replace(/^(?:block|report|dispute)\b.*/, "");
+
 // From/To for display, using only what the message says
 export function parties(text, type, bank) {
-  const name = lead => text.match(new RegExp("(?:" + lead + ")\\s+(?!(?:a\\/c|ac|acct|account|your|card|rs|inr)\\b)([A-Za-z][\\w&' -]{2,30}?)(?=\\s+(?:on|ref|upi|via|credited|debited|from|to)\\b|[.,;]|$)", "i"))?.[1].trim();
   const digits = text.match(/(?:a\/c|acct?|account|card)\s*(?:no\.?\s*)?[x*]*(\d{3,6})\b/i)?.[1];
   const own = (bank === "Other bank" ? "Your account" : bank) + (digits ? " ••" + digits : "");
   return type === "income"
-    ? { from: name("\\bfrom|\\bby") || "Not in message", to: own }
-    : { from: own, to: name("\\bat|\\bto|\\btowards|\\bInfo:?|;") || "Not in message" };
+    ? { from: nameAfter(text, "\\bfrom|\\bby") || "Not in message", to: own }
+    : { from: own, to: payee(text) || "Not in message" };
 }

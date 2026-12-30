@@ -103,6 +103,17 @@ li{position:relative}
 li b{padding-right:34px}
 li .del{position:absolute;grid-area:auto;top:6px;right:6px;display:grid;place-items:center;width:30px;height:30px;padding:0;background:none;color:var(--mute)}
 li .del.sure{background:#dc2626;color:#fff}
+#totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#totals>*{padding:10px 8px;min-width:0;overflow-wrap:anywhere}
+#totals span{font-size:12px}
+#totals b{font-size:clamp(15px,4.4vw,20px)}
+#spent,#monthPanel summary b{color:var(--k)}
+li .note{grid-column:1/-1;grid-row:4;font-size:11px;color:var(--mute)}
+.related{margin:0 0 8px 10px;border-left:2px solid var(--ind);padding-left:8px}
+.related ul{margin:6px 0 0;padding:0;list-style:none}
+.related li{background:var(--bg)}
+.rule{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.rule span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
 </style>
 </head>
 <body>
@@ -134,6 +145,10 @@ li .del.sure{background:#dc2626;color:#fff}
   <section id="analytics" hidden>
     <div id="overview" class="two">
       <div>
+        <div id="kind" class="seg" role="group" aria-label="Show">
+          <button data-kind="expense" aria-pressed="true">Expense</button>
+          <button data-kind="income" aria-pressed="false">Income</button>
+        </div>
         <details id="monthPanel" class="panel">
           <summary><span id="monthName">Month</span> <b id="monthTotal"></b></summary>
           <p id="compare"></p>
@@ -155,12 +170,6 @@ li .del.sure{background:#dc2626;color:#fff}
         <p><button id="csv">Download CSV</button></p>
       </div>
     </div>
-    <div id="detail" hidden>
-      <p><button id="back">Back</button></p>
-      <h2 id="detailTitle"></h2><div id="budget" class="tile"></div>
-      <h2>Daily spending</h2><div id="daily" class="chart"></div>
-      <h2>Transactions</h2><ul id="txns"></ul>
-    </div>
   </section>
 
 </main>
@@ -168,13 +177,14 @@ li .del.sure{background:#dc2626;color:#fff}
   <button id="close">Close</button>
   <h2>Profile</h2><div id="user"></div>
   <h2>Categories</h2><p id="note" role="alert"></p><div id="editor"></div>
+  <h2>Payee rules</h2><div id="rules"></div>
 </dialog>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
-import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, parties, pushTime, skipReason } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, monthList, parseMessage, parties, payee, pushTime, skipReason } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -190,7 +200,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let entries = [], senders = {}, paths = {}, saved = {}, picked = "", range = "today", day = 0, editing = -1, draft, stops = [];
+let entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -201,9 +211,11 @@ $("month").onchange = () => { picked = ""; day = -1; render(); };
 const catList = () => saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" }));
 const names = () => catList().map(c => c.n);
 const colorOf = name => COLORS[Math.max(0, names().indexOf(name)) % COLORS.length];
-const keyFor = t => (merchant(t.text) || t.id).replace(/[.#$\[\]\/]/g, " ");
+const clean = key => key.replace(/[.#$\[\]\/]/g, " ");
+const payeeKey = t => clean(payee(t.text).toLowerCase());
+const keyFor = t => payeeKey(t) || t.id;
 function categoryOf(t) {
-  const chosen = saved[keyFor(t)];
+  const chosen = saved[keyFor(t)] ?? saved[clean(merchant(t.text) || t.id)];
   if (names().includes(chosen)) return chosen;
   const text = t.text.toLowerCase();
   const own = catList().find(c => (c.k || "").split(",").some(w => w.trim() && text.includes(w.trim().toLowerCase())));
@@ -217,7 +229,9 @@ const failed = () => $("status").textContent = $("note").textContent = "Not save
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
 const group = (list, key) => list.reduce((o, t) => (o[key(t)] = (o[key(t)] || 0) + t.amount, o), {});
-const spends = date => monthList(entries, date).filter(t => t.type === "expense");
+const ofKind = date => monthList(entries, date).filter(t => t.type === kind);
+// Spending is grouped by category, income by who sent it
+const groupOf = t => kind === "expense" ? categoryOf(t) : parties(t.text, "income", bankName(t)).from;
 const sum = list => list.reduce((a, t) => a + t.amount, 0);
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 const short = n => n >= 1e5 ? +(n / 1e5).toFixed(1) + "L" : n >= 1e3 ? +(n / 1e3).toFixed(1) + "k" : String(Math.round(n));
@@ -234,16 +248,6 @@ function tiles(id, data) {
     const tile = el("div", "", "tile");
     tile.append(el("span", name), el("b", money(value)), bar(value / max));
     return tile;
-  }));
-}
-function chart(id, points) {
-  const max = Math.max(...points.map(p => p[1]), 1);
-  $(id).replaceChildren(...points.map(([label, value, now]) => {
-    const col = el("div", "", now ? "now" : ""), fill = el("i");
-    col.title = label + ": " + money(value);
-    fill.style.height = value / max * 75 + "%";
-    col.append(fill, el("span", label));
-    return col;
   }));
 }
 function row(label, value, color) {
@@ -301,6 +305,11 @@ function message(t) {
   via.value = viaOf(t);
   via.onchange = () => save("_via/" + t.id, via.value || null);
   li.append(cat, via, el("small", bankName(t)));
+  const who = payee(t.text);
+  const note = !who ? "No To name found, so a category applies to this payment only."
+    : saved[keyFor(t)] ? `Rule: payments to ${who} are ${categoryOf(t)}.`
+    : categoryOf(t) === "Others" ? `Pick a category to remember it for ${who}.` : "";
+  if (note) li.append(el("div", note, "note"));
   return li;
 }
 
@@ -311,81 +320,88 @@ function renderHome() {
   $("range").hidden = $("home").hidden;
   $("homeTitle").textContent = today ? "Today" : monthKey(shown) === monthKey(now) ? "This month" : shown.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   const all = { income: 0, expense: 0, invest: 0, ...group(monthList(entries, shown).filter(inRange), t => t.type) };
-  $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"], ["Left", all.income - all.expense - all.invest, "#fff"]].map(([n, v, color]) => {
+  $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"]].map(([n, v, color]) => {
     const tile = el("div", "", "card");
     tile.style.setProperty("--c", color);
     tile.append(el("span", n), el("b", money(v)));
     return tile;
   }));
-  const open = new Set([...document.querySelectorAll("#list details[open]")].map(d => d.dataset.key));
-  const closed = new Set([...document.querySelectorAll("#list details:not([open])")].map(d => d.dataset.key));
-  const fold = (key, label, children) => {
+  const state = new Map([...document.querySelectorAll("#list details")].map(d => [d.dataset.key, d.open]));
+  const fold = (key, label, children, initial) => {
     const d = el("details");
     d.dataset.key = key;
-    d.open = today ? !closed.has(key) : open.has(key);
+    d.open = state.get(key) ?? initial;
     d.append(el("summary", label), ...children);
     return d;
   };
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const current = monthKey(shown) === monthKey(now);
+  const monthLabel = shown.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  // An earlier month from the picker shows only that month
+  const groups = [
+    ["today", "Today", t => current && sameDay(t.date, now)],
+    ["yesterday", "Yesterday", t => current && sameDay(t.date, yesterday)],
+    [monthKey(shown), monthLabel, t => monthKey(t.date) === monthKey(shown) && !(current && (sameDay(t.date, now) || sameDay(t.date, yesterday)))]
+  ];
   const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
-    .filter(t => monthKey(t.date) === monthKey(shown) && inRange(t)).reverse();
+    .filter(t => groups.some(g => g[2](t))).reverse();
   $("list").replaceChildren(...[["income", "Income"], ["expense", "Expenses"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
     const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
-    if (today) {
-      const ul = el("ul");
-      ul.append(...items.map(message));
-      return [fold(type, `${title} (${items.length})`, [ul])];
-    }
-    const days = new Map();
-    for (const t of items) {
-      const day = t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", weekday: "short" });
-      days.set(day, [...(days.get(day) || []), t]);
-    }
-    return [fold(type, `${title} (${items.length})`, [...days].map(([day, list]) => {
+    const inner = groups.flatMap(([key, label, match]) => {
+      const list = items.filter(match);
+      if (!list.length) return [];
       const ul = el("ul");
       ul.append(...list.map(message));
-      return fold(type + day, `${day} (${list.length})`, [ul]);
-    }))];
+      return [fold(type + "-" + key, `${label} (${list.length})`, [ul], key === "today" || !current)];
+    });
+    return [fold(type, `${title} (${items.length})`, inner, type === "income" || type === "expense")];
   }));
-  if (!rows.length) $("list").append(el("p", today ? "No messages yet today. Choose This month to see earlier ones." : "No messages in this month."));
+  if (!rows.length) $("list").append(el("p", "No messages to show."));
 }
 
 function renderAnalytics() {
-  const now = month(), all = spends(now), today = new Date();
+  const now = month(), all = ofKind(now), today = new Date();
+  $("analytics").style.setProperty("--k", kind === "income" ? "#a3e635" : "#fb923c");
   const current = monthKey(now) === monthKey(today);
   // Everything under the calendar follows the chosen day, or the whole month
   const selected = day > 0 ? day : day === 0 && current ? today.getDate() : 0;
   const list = selected ? all.filter(t => t.date.getDate() === selected) : all, total = sum(list);
-  const byCat = group(list, categoryOf);
+  const byCat = group(list, groupOf);
   renderDays(now, all, selected);
   const date = new Date(now.getFullYear(), now.getMonth(), selected || 1);
   $("spentTitle").textContent = !selected ? now.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
     : (sameDay(date, today) ? "Today, " : "") + date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   $("spent").textContent = money(total);
-  $("cats").replaceChildren(...Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([n, v]) => {
+  $("cats").replaceChildren(...Object.entries(byCat).sort((a, b) => b[1] - a[1]).flatMap(([n, v], i) => {
+    const color = kind === "expense" ? colorOf(n) : COLORS[i % COLORS.length], open = picked === n;
     const button = el("button", "", "row cat"), fill = bar(v / total);
-    fill.firstChild.style.background = colorOf(n);
-    button.append(...row(n, `${money(v)} (${Math.round(v / total * 100)}%)`, colorOf(n)).childNodes, fill);
-    button.onclick = () => { picked = n; render(); };
-    return button;
+    fill.firstChild.style.background = color;
+    button.append(...row(`${open ? "▾" : "▸"} ${n}`, `${money(v)} (${Math.round(v / total * 100)}%)`, color).childNodes, fill);
+    button.setAttribute("aria-expanded", open);
+    button.onclick = () => { picked = open ? "" : n; render(); };
+    if (!open) return [button];
+    const box = el("div", "", "related"), ul = el("ul");
+    const limit = kind === "expense" && Number(catList().find(c => c.n === n)?.b) || 0;
+    if (limit) {
+      const spent = sum(all.filter(t => categoryOf(t) === n));
+      box.append(el("small", `${money(spent)} of ${money(limit)} budget this month`), bar(spent / limit, spent > limit));
+    }
+    ul.append(...list.filter(t => groupOf(t) === n).reverse().map(message));
+    box.append(ul);
+    return [button, box];
   }));
-  if (!list.length) $("cats").append(el("p", selected ? "No spending on this day." : "No spending in this month."));
+  const nothing = kind === "expense" ? "No spending" : "No income";
+  if (!list.length) $("cats").append(el("p", `${nothing} ${selected ? "on this day" : "in this month"}.`));
   tiles("banks", group(list, bankName));
   tiles("apps", group(list, t => viaOf(t) || "Not known"));
-
-  $("overview").hidden = !!picked;
-  $("detail").hidden = !picked;
-  if (!picked) return;
-  const items = all.filter(t => categoryOf(t) === picked), spent = sum(items);
-  const limit = Number(catList().find(c => c.n === picked)?.b) || 0;
-  $("detailTitle").textContent = picked;
-  $("budget").replaceChildren(el("span", limit ? `Spent ${money(spent)} of ${money(limit)} budget` : `Spent ${money(spent)}. Set a budget in your profile.`));
-  if (limit) $("budget").append(bar(spent / limit, spent > limit));
-  const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const byDay = group(items, t => t.date.getDate());
-  chart("daily", Array.from({ length }, (_, i) => [(i % 5 ? "\u00a0" : String(i + 1)), byDay[i + 1] || 0, true]));
-  $("txns").replaceChildren(...list.filter(t => categoryOf(t) === picked).reverse().map(message));
+  // "Paid using" only makes sense for spending
+  $("split").hidden = kind === "income";
+  const apps = kind === "expense" && $("split").querySelector("[aria-pressed=true]").dataset.split === "apps";
+  $("apps").hidden = !apps;
+  $("banks").hidden = apps;
 }
+
 
 // Month total and a calendar of daily spending, folded away until asked for
 function renderDays(now, list, selected) {
@@ -395,7 +411,7 @@ function renderDays(now, list, selected) {
   const passed = current ? today.getDate() : length;
 
   // A month still running is compared with the same number of days last month
-  const before = spends(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const before = ofKind(new Date(now.getFullYear(), now.getMonth() - 1, 1));
   const earlier = sum(current ? before.filter(t => t.date.getDate() <= passed) : before);
   const diff = total - earlier;
   $("monthName").textContent = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
@@ -412,12 +428,30 @@ function renderDays(now, list, selected) {
       cell.append(el("b", value ? short(value) : ""));
       cell.disabled = new Date(now.getFullYear(), now.getMonth(), n) > today;
       cell.setAttribute("aria-pressed", n === selected);
-      cell.setAttribute("aria-label", `${n} ${now.toLocaleDateString("en-IN", { month: "long" })}, spent ${money(value)}`);
-      if (value && n !== selected) cell.style.background = `rgba(251,146,60,${0.15 + 0.4 * value / max})`;
+      cell.setAttribute("aria-label", `${n} ${now.toLocaleDateString("en-IN", { month: "long" })}, ${kind === "expense" ? "spent" : "received"} ${money(value)}`);
+      if (value && n !== selected) cell.style.background = `color-mix(in srgb, var(--k) ${Math.round(12 + 33 * value / max)}%, transparent)`;
       // Tapping the chosen date again goes back to the whole month
       cell.onclick = () => { day = n === selected ? -1 : n; render(); };
       return cell;
     }));
+}
+
+// One line per remembered payee, so a rule can be changed or removed
+function renderRules() {
+  // Keys starting "-" are single payments without a To name, "_" are settings
+  const keys = Object.keys(saved).filter(k => !/^[-_]/.test(k) && names().includes(saved[k])).sort();
+  $("rules").replaceChildren(...keys.map(key => {
+    const line = el("div", "", "rule"), pick = el("select"), del = el("button", "×");
+    pick.append(...names().map(n => el("option", n)));
+    pick.value = saved[key];
+    pick.setAttribute("aria-label", "Category for " + key);
+    pick.onchange = () => save(key, pick.value);
+    del.setAttribute("aria-label", "Remove rule for " + key);
+    del.onclick = () => save(key, null);
+    line.append(el("span", key), pick, del);
+    return line;
+  }));
+  if (!keys.length) $("rules").append(el("small", "No rules yet. Choose a category on any expense to create one."));
 }
 
 function renderEditor() {
@@ -478,7 +512,7 @@ function renderEditor() {
   $("editor").append(el("p"), form);
 }
 
-function render() { renderHome(); renderAnalytics(); }
+function render() { renderHome(); renderAnalytics(); renderRules(); }
 
 document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#range button").forEach(o => o.setAttribute("aria-pressed", o === b));
@@ -486,7 +520,6 @@ document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   // Both buttons start from the current month; earlier months come from the picker
   $("month").value = monthKey(new Date());
   day = 0;
-  $("list").replaceChildren();
   render();
 });
 $("monthPanel").querySelector("summary").onclick = () => {
@@ -495,14 +528,21 @@ $("monthPanel").querySelector("summary").onclick = () => {
 };
 document.querySelectorAll("#split button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#split button").forEach(o => o.setAttribute("aria-pressed", o === b));
-  for (const id of ["banks", "apps"]) $(id).hidden = id !== b.dataset.split;
+  render();
 });
+function setKind(value) {
+  kind = value;
+  picked = "";
+  document.querySelectorAll("#kind button").forEach(o => o.setAttribute("aria-pressed", o.dataset.kind === kind));
+}
+document.querySelectorAll("#kind button").forEach(b => b.onclick = () => { setKind(b.dataset.kind); render(); });
 // "Today" moves on if the app was left open overnight
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
-  picked = ""; day = 0;
+  day = 0;
+  setKind("expense");
   $("monthPanel").open = false;
   // Analytics always opens on today
   if (b.dataset.tab === "analytics") $("month").value = monthKey(new Date());
@@ -525,7 +565,6 @@ function showUser(user) {
 }
 
 $("refresh").onclick = () => location.reload();
-$("back").onclick = () => { picked = ""; render(); };
 $("csv").onclick = () => {
   // A leading quote stops spreadsheet programs running message text as a formula
   const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
