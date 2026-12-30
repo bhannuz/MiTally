@@ -212,7 +212,7 @@ li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;back
   <h2>Profile</h2><div id="user"></div>
   <h2>Categories</h2><p id="note" role="alert"></p><div id="editor"></div>
   <h2>Import from Excel</h2>
-  <input type="file" id="file" accept=".xlsx" aria-label="Excel file">
+  <input type="file" id="file" accept=".xlsx,.csv" aria-label="Excel or CSV file">
   <p id="importNote" role="status"></p>
   <p><button id="doImport" hidden>Import</button> <button id="undoImport" hidden>Undo import</button></p>
   <h2>Payee rules</h2><div id="rules"></div>
@@ -723,7 +723,7 @@ $("file").onchange = async () => {
     const existing = new Map();
     for (const [id, v] of entries) {
       const p = parseMessage(v.text);
-      if (!p || past[id]) continue;
+      if (!p) continue;
       const key = slot(new Date(pushTime(id)), p.type, p.amount);
       existing.set(key, (existing.get(key) || 0) + 1);
     }
@@ -732,7 +732,7 @@ $("file").onchange = async () => {
     $("importNote").textContent = `Expenses ${c.expense}, Investments ${c.invest}, Income ${c.income}. Skipped ${c.skipped}, already there ${c.already}.`;
     $("doImport").hidden = !Object.keys(pending.items).length;
   } catch {
-    $("importNote").textContent = "Could not read this file.";
+    $("importNote").textContent = "Could not read this file. It needs Date and Amount, or Period and INR, columns.";
   }
 };
 $("doImport").onclick = async () => {
