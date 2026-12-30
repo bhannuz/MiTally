@@ -208,6 +208,20 @@ dialog.pop .seg{background:var(--bg)}
 #tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #tiles button{flex-direction:column;gap:0;border-radius:10px;padding:6px 2px;line-height:1.3;font-size:11px}
 #tiles button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+.sec{margin:6px 0;padding:0 10px;background:var(--card);border-radius:10px}
+.sec>summary{padding:8px 0;font-size:14px}
+dialog .sec .tile{background:var(--bg);padding:4px 8px;font-size:13px}
+dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3px 8px}
+#editor .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:4px;margin:0 0 6px;padding:6px;background:var(--bg);border-radius:8px}
+.rule input{grid-column:1/3;background:var(--card);min-width:0}
+.rule select{grid-row:2;min-width:0;width:100%}
+.catHead{padding:6px 8px;margin-top:4px;font-size:13px}
+.catHead i{width:26px;height:26px}
+#kind{display:inline-flex;gap:2px;padding:3px;background:var(--bg);border-radius:20px}
+#kind button{background:none;border-radius:18px;padding:3px 16px;font-size:13px;color:var(--mute)}
+#kind button[aria-pressed=true]{background:var(--k);color:var(--bg);font-weight:700}
+#onDate{display:block;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -245,27 +259,29 @@ dialog.pop .seg{background:var(--bg)}
         <button data-view="day">Day</button><button data-view="month">Month</button><button data-view="year">Year</button>
       </div>
       <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><b id="period"></b><button id="next" aria-label="Next">&#8250;</button></div>
-      <button id="kind" title="Switch Expense or Income"></button><b id="spent"></b>
+      <div id="kind" role="group" aria-label="Show"><button data-kind="expense">Spent</button><button data-kind="income">Received</button></div>
+      <small id="onDate"></small><b id="spent"></b>
       <p id="compare"></p>
       <div id="calendar"></div><div id="tiles"></div><div id="bars"></div>
     </div>
-    <div id="paidBox"><h2>Paid using <button id="editPaid">Edit</button></h2><div id="apps"></div><div id="paidList"></div></div>
-    <h2 id="catsTitle">Categories</h2><div id="cats"></div>
+    <details id="paidBox" class="sec"><summary>Paid using <button id="editPaid">Edit</button></summary><div id="apps"></div><div id="paidList"></div></details>
+    <details id="catsBox" class="sec"><summary id="catsTitle">Categories</summary><div id="cats"></div></details>
     <p><button id="csv">Download CSV</button></p>
   </section>
 
 </main>
 <dialog id="drawer" aria-label="Profile">
   <button id="close">Close</button>
-  <h2>Profile</h2><div id="user"></div>
-  <h2>Categories</h2><p id="note" role="alert"></p><div id="editor"></div>
-  <h2>Import from Excel</h2>
-  <input type="file" id="file" accept=".xlsx,.csv" aria-label="Excel or CSV file">
-  <p id="importNote" role="status"></p>
-  <div id="skippedBox"></div>
-  <p><button id="doImport" hidden>Import</button> <button id="undoImport" hidden>Undo import</button></p>
-  <h2 id="methodsTitle">Paid using</h2><div id="methods"></div>
-  <h2>Payee rules</h2><div id="rules"></div>
+  <details class="sec"><summary>Profile</summary><div id="user"></div></details>
+  <details class="sec"><summary>Categories</summary><p id="note" role="alert"></p><div id="editor"></div></details>
+  <details class="sec" id="methodsBox"><summary id="methodsTitle">Paid using</summary><div id="methods"></div></details>
+  <details class="sec"><summary>Payee rules</summary><div id="rules"></div></details>
+  <details class="sec"><summary>Import from Excel</summary>
+    <input type="file" id="file" accept=".xlsx,.csv" aria-label="Excel or CSV file">
+    <p id="importNote" role="status"></p>
+    <div id="skippedBox"></div>
+    <p><button id="doImport" hidden>Import</button> <button id="undoImport" hidden>Undo import</button></p>
+  </details>
 </dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle">
@@ -596,7 +612,7 @@ function renderPeriod(now, all, selected) {
   $("tiles").append(...Array.from({ length: today.getFullYear() - first + 1 }, (_, i) => today.getFullYear() - i)
     .map(n => chip(String(n), sum(yearList(n)), n === y, new Date(n, 0, 1))));
 }
-const toCategories = () => $("catsTitle").scrollIntoView?.({ behavior: "smooth", block: "start" });
+const toCategories = () => { $("catsBox").open = true; $("catsTitle").scrollIntoView?.({ behavior: "smooth", block: "start" }); };
 
 function renderAnalytics() {
   const now = month(), y = now.getFullYear();
@@ -609,7 +625,8 @@ function renderAnalytics() {
   $("period").textContent = view === "year" ? String(y) : view === "month" ? String(y) : now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   $("prev").disabled = view === "year";
   $("next").disabled = view === "year" || (view === "month" ? y >= new Date().getFullYear() : monthKey(now) >= monthKey(new Date()));
-  $("kind").textContent = (kind === "income" ? "Received" : "Spent") + (selected ? " on " + new Date(y, now.getMonth(), selected).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "") + " \u21C4";
+  document.querySelectorAll("#kind button").forEach(o => o.setAttribute("aria-pressed", o.dataset.kind === kind));
+  $("onDate").textContent = selected ? "On " + new Date(y, now.getMonth(), selected).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
   $("spent").textContent = money(total);
   const groups = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
   const color = (n, i) => kind === "expense" ? colorOf(n) : COLORS[i % COLORS.length];
@@ -713,23 +730,43 @@ function renderMethods() {
   $("methods").replaceChildren(...allMethods().map(line), line(""));
 }
 $("drawer").addEventListener("toggle", () => renderMethods());
-$("editPaid").onclick = () => { renderMethods(); $("profile").click(); $("methodsTitle").scrollIntoView?.(); };
+$("editPaid").onclick = e => { e.preventDefault(); renderMethods(); $("profile").click(); $("methodsBox").open = true; $("methodsTitle").scrollIntoView?.(); };
 
 function renderRules() {
   // Keys starting "-" are single payments without a To name, "_" are settings
   const keys = Object.keys(saved).filter(k => !/^[-_]/.test(k) && names().includes(saved[k])).sort();
-  $("rules").replaceChildren(...keys.map(key => {
-    const line = el("div", "", "rule"), pick = el("select"), del = el("button", "×");
+  const clean = v => v.trim().toLowerCase().replace(/[.#$\[\]\/]/g, " ");
+  // One compact line per rule: payee, category, sub category
+  const line = key => {
+    const box = el("div", "", "rule"), name = el("input"), pick = el("select"), sub = el("select");
+    name.value = key;
+    name.placeholder = "New payee";
+    name.setAttribute("aria-label", "Payee name");
+    pick.setAttribute("aria-label", "Category");
+    sub.setAttribute("aria-label", "Sub category");
     pick.append(...names().map(n => el("option", n)));
-    pick.value = saved[key];
-    pick.setAttribute("aria-label", "Category for " + key);
-    pick.onchange = () => save(key, pick.value);
-    del.setAttribute("aria-label", "Remove rule for " + key);
-    del.onclick = () => { save(key, null); save("_psub/" + key, null); };
-    line.append(el("span", saved._psub?.[key] ? `${key} (${saved._psub[key]})` : key), pick, del);
-    return line;
-  }));
-  if (!keys.length) $("rules").append(el("small", "No rules yet. Choose a category on any expense to create one."));
+    pick.value = key ? saved[key] : "Others";
+    const fill = value => {
+      sub.replaceChildren(...["", ...subsOf(pick.value)].map(n => Object.assign(el("option", n || "No sub"), { value: n })));
+      sub.value = value;
+    };
+    fill(saved._psub?.[key] || "");
+    const store = () => {
+      const to = clean(name.value);
+      if (!to || /^[-_]/.test(to)) return;
+      const changes = { [to]: pick.value, ["_psub/" + to]: sub.value || null };
+      if (key && key !== to) Object.assign(changes, { [key]: null, ["_psub/" + key]: null });
+      update(ref(db, "categories"), changes).catch(failed);
+    };
+    pick.onchange = () => { fill(""); if (key) store(); };
+    sub.onchange = name.onchange = () => { if (key) store(); };
+    const button = el("button", key ? "\u00d7" : "Add");
+    button.setAttribute("aria-label", key ? "Remove rule for " + key : "Add rule");
+    button.onclick = key ? () => update(ref(db, "categories"), { [key]: null, ["_psub/" + key]: null }).catch(failed) : store;
+    box.append(name, button, pick, sub);
+    return box;
+  };
+  $("rules").replaceChildren(...keys.map(line), line(""));
 }
 
 function renderEditor() {
@@ -970,7 +1007,7 @@ function setKind(value) {
   picked = "";
   showAll = false;
 }
-$("kind").onclick = () => { setKind(kind === "expense" ? "income" : "expense"); open = null; render(); };
+document.querySelectorAll("#kind button").forEach(b => b.onclick = () => { setKind(b.dataset.kind); open = null; render(); });
 document.querySelectorAll("#view button").forEach(b => b.onclick = () => { view = b.dataset.view; day = -1; open = null; render(); });
 const step = n => {
   const d = month(), today = new Date();
