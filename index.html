@@ -197,6 +197,10 @@ dialog.pop .seg{background:var(--bg)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .chips button{border-radius:14px;padding:3px 12px;font-size:13px}
 .chips button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+#tiles{display:flex;flex-wrap:wrap;gap:6px}
+#tiles button{flex-direction:row;gap:6px;align-items:center;border-radius:18px;padding:5px 12px;font-size:12px}
+#tiles button b{font-size:13px}
+#catsTitle{scroll-margin-top:12px}
 </style>
 </head>
 <body>
@@ -237,7 +241,6 @@ dialog.pop .seg{background:var(--bg)}
       <button id="kind" title="Switch Expense or Income"></button><b id="spent"></b>
       <p id="compare"></p>
       <div id="calendar"></div><div id="tiles"></div><div id="bars"></div>
-      <div id="dayList"></div>
     </div>
     <div id="paidBox"><h2>Paid using</h2><div id="apps"></div><div id="paidList"></div></div>
     <h2 id="catsTitle">Categories</h2><div id="cats"></div>
@@ -563,50 +566,39 @@ function renderPeriod(now, all, selected) {
   $("bars").replaceChildren();
   $("compare").textContent = "";
   if (view === "day") renderDays(now, all, selected);
+  // A chip picks a month or year and stays on the same tab
+  const chip = (label, value, on, pick) => {
+    const b = el("button");
+    b.append(el("span", label), el("b", value ? short(value) : "–"));
+    b.setAttribute("aria-pressed", on);
+    b.onclick = () => { setMonth(pick); open = null; render(); toCategories(); };
+    return b;
+  };
   if (view === "month") $("tiles").append(...Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(y, i, 1), value = sum(ofKind(d)), tile = el("button");
-    tile.append(el("span", d.toLocaleDateString("en-IN", { month: "short" })), el("b", value ? short(value) : "–"));
-    tile.setAttribute("aria-pressed", monthKey(d) === monthKey(today));
-    tile.disabled = d > today;
-    tile.onclick = () => { view = "day"; setMonth(d); open = null; render(); };
-    return tile;
+    const d = new Date(y, i, 1), b = chip(d.toLocaleDateString("en-IN", { month: "short" }), sum(ofKind(d)), i === now.getMonth(), d);
+    b.disabled = d > today;
+    return b;
   }));
   if (view !== "year") return;
   const first = entries.length ? new Date(pushTime(entries[0][0])).getFullYear() : today.getFullYear();
-  const years = Array.from({ length: today.getFullYear() - first + 1 }, (_, i) => today.getFullYear() - i).map(n => [n, sum(yearList(n))]);
-  const max = Math.max(...years.map(v => v[1]), 1);
-  $("bars").append(...years.map(([n, v]) => {
-    const line = el("button");
-    line.append(el("span", String(n)), bar(v / max), el("span", short(v)));
-    line.setAttribute("aria-pressed", n === today.getFullYear());
-    line.onclick = () => { view = "month"; setMonth(new Date(n, 0, 1)); open = null; render(); };
-    return line;
-  }));
+  $("tiles").append(...Array.from({ length: today.getFullYear() - first + 1 }, (_, i) => today.getFullYear() - i)
+    .map(n => chip(String(n), sum(yearList(n)), n === y, new Date(n, 0, 1))));
 }
+const toCategories = () => $("catsTitle").scrollIntoView?.({ behavior: "smooth", block: "start" });
 
 function renderAnalytics() {
   const now = month(), y = now.getFullYear();
   const all = ofKind(now);
   $("analytics").style.setProperty("--k", kind === "income" ? "#a3e635" : "#fb923c");
   const selected = view === "day" && day > 0 ? day : 0;
-  const everything = () => Array.from({ length: new Date().getFullYear() - (entries.length ? new Date(pushTime(entries[0][0])).getFullYear() : y) + 1 }, (_, i) => yearList(new Date().getFullYear() - i).slice().reverse()).flat().reverse();
-  const list = view === "year" ? everything() : view === "month" ? yearList(y) : selected ? all.filter(t => t.date.getDate() === selected) : all, total = sum(list);
+  const list = view === "year" ? yearList(y) : selected ? all.filter(t => t.date.getDate() === selected) : all, total = sum(list);
   renderPeriod(now, all, selected);
   document.querySelectorAll("#view button").forEach(o => o.setAttribute("aria-pressed", o.dataset.view === view));
-  $("period").textContent = view === "year" ? "All years" : view === "month" ? String(y) : now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  $("period").textContent = view === "year" ? String(y) : view === "month" ? String(y) : now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   $("prev").disabled = view === "year";
   $("next").disabled = view === "year" || (view === "month" ? y >= new Date().getFullYear() : monthKey(now) >= monthKey(new Date()));
   $("kind").textContent = (kind === "income" ? "Received" : "Spent") + (selected ? " on " + new Date(y, now.getMonth(), selected).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "") + " \u21C4";
   $("spent").textContent = money(total);
-  // Tapping a date lists that day's entries under the calendar
-  $("dayList").replaceChildren();
-  if (selected) {
-    const ul = el("ul");
-    ul.append(...lines([...list].reverse()));
-    if (!list.length) ul.append(el("li", "No entries on this day."));
-    $("dayList").append(ul);
-  }
-
   const groups = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
   const color = (n, i) => kind === "expense" ? colorOf(n) : COLORS[i % COLORS.length];
   const methods = Object.entries(group(list, t => viaOf(t) || "Not known")).sort((a, b) => b[1] - a[1]);
@@ -622,7 +614,7 @@ function renderAnalytics() {
   $("paidList").replaceChildren();
   if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).reverse(), categoryOf));
 
-  $("catsTitle").textContent = kind === "income" ? "Received from" : "Categories";
+  $("catsTitle").textContent = (kind === "income" ? "Received from" : "Categories") + ": " + (view === "year" ? y : selected ? new Date(y, now.getMonth(), selected).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : now.toLocaleDateString("en-IN", { month: "long", year: "numeric" }));
   $("cats").replaceChildren(...groups.flatMap(([n, v], i) => {
     const head = el("button", "", "catHead"), icon = el("i", n[0].toUpperCase()), name = el("span");
     const expanded = open?.type === "cat" && open.name === n;
@@ -935,6 +927,7 @@ const step = n => {
   open = null;
   render();
 };
+$("calendar").onclick = e => { if (e.target.closest("button")) toCategories(); };
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 // "Today" moves on if the app was left open overnight
