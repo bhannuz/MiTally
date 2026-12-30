@@ -128,11 +128,22 @@ li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
 #entry::backdrop{background:#0009}
 #entry label{display:block;margin-bottom:10px;font-size:13px;color:var(--mute)}
 #entry input,#entry select{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg);color:var(--ink)}
-#chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-#chips button{font-size:13px;padding:4px 12px;border-radius:14px}
-#chips button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+#categoryLabel{font-size:13px;color:var(--mute)}
+#categoryBox{margin:4px 0 10px}
+#categoryBox .pick{width:100%;text-align:left}
 #entryType button[aria-pressed=true]{background:var(--lime)}
 #entryError:empty{margin:0}
+li{gap:2px 8px;padding:7px 10px}
+li span b{font-size:16px}
+li .picks{margin-top:3px}
+li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;background:var(--ind);font-size:13px;font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu{position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;color:var(--ink);gap:4px;align-items:flex-start;overflow:visible}
+.menu:popover-open{display:flex}
+.menu .list{width:min(170px,46vw);max-height:min(330px,80vh);overflow-y:auto;padding:4px;border-radius:10px;background:var(--card);border:1px solid var(--ind);box-sizing:border-box}
+.menu .list[hidden]{display:none}
+.menu .list button{display:flex;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border-radius:6px;background:none;font-size:13px;font-weight:400;text-align:left}
+.menu .list button.on{font-weight:700;color:var(--lime)}
+.menu .list button.open,.menu .list button:hover{background:var(--lime);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -211,9 +222,7 @@ li .picks{grid-column:1/-1;grid-row:3;display:flex;gap:6px;min-width:0}
   <label><span id="nameLabel">To</span><input id="name" maxlength="40"></label>
   <label>Date<input id="date" type="date"></label>
   <div id="expenseOnly">
-    <label>Category<select id="category"></select></label>
-    <div id="chips" role="group" aria-label="Sub category"></div>
-    <label id="newSubBox" hidden>New sub category<input id="newSub" maxlength="30"></label>
+    <div id="categoryLabel">Category</div><div id="categoryBox"></div>
     <label>Paid using<select id="paid"></select></label>
   </div>
   <p id="entryError" role="alert"></p>
@@ -261,6 +270,7 @@ const subsOf = name => { const c = catList().find(c => c.n === name); return spl
 function subOf(t) {
   const list = subsOf(categoryOf(t)), typed = manual(t.text);
   const chosen = typed ? [typed.s] : [saved._sub?.[t.id], saved._psub?.[payeeKey(t)]];
+  if (chosen[0] === "") return "";
   return chosen.find(x => list.includes(x)) || "";
 }
 function categoryOf(t) {
@@ -328,12 +338,66 @@ function trash(t) {
   return button;
 }
 
+// Category list; an arrow opens that category's sub categories beside it
+const menu = Object.assign(el("div", "", "menu"), { popover: "auto" });
+let anchor;
+const label = (c, x) => x ? `${c} · ${x}` : c;
+function place() {
+  const at = anchor.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(at.left, innerWidth - w - 8)) + "px";
+  menu.style.top = Math.max(8, at.bottom + 4 + h <= innerHeight ? at.bottom + 4 : Math.min(at.top - h - 4, innerHeight - h - 8)) + "px";
+}
+function picker(category, chosen, onPick) {
+  const button = el("button", label(category, chosen) + " ▾", "pick");
+  button.type = "button";
+  button.setAttribute("aria-label", "Category: " + label(category, chosen));
+  button.onclick = () => {
+    anchor = button;
+    const main = el("div", "", "list"), side = el("div", "", "list");
+    const pick = (c, x) => { menu.hidePopover(); onPick(c, x); };
+    const item = (text, on, act, arrow) => {
+      const b = el("button", "", on ? "on" : "");
+      b.type = "button";
+      b.append(el("span", text), el("span", arrow ? "›" : ""));
+      b.onclick = act;
+      return b;
+    };
+    side.hidden = true;
+    main.append(...names().map(n => {
+      const subs = subsOf(n);
+      const open = () => {
+        main.querySelectorAll("button").forEach(o => o.classList.toggle("open", o === b));
+        side.replaceChildren(...["", ...subs].map(x => item(x || "No sub category", n === category && x === chosen, () => pick(n, x))));
+        side.hidden = false;
+        side.style.marginTop = "0";
+        side.style.marginTop = Math.max(0, Math.min(b.offsetTop - main.scrollTop - 4, main.offsetHeight - side.offsetHeight)) + "px";
+        place();
+      };
+      const b = item(n, n === category, subs.length ? open : () => pick(n, ""), subs.length);
+      // A mouse opens the side list on hover, a finger on tap
+      b.onpointerenter = e => {
+        if (e.pointerType !== "mouse") return;
+        if (subs.length) open();
+        else { side.hidden = true; main.querySelectorAll(".open").forEach(o => o.classList.remove("open")); }
+      };
+      return b;
+    }));
+    menu.replaceChildren(main, side);
+    (button.closest("dialog") || document.body).append(menu);
+    menu.showPopover();
+    place();
+  };
+  return button;
+}
+// The menu is pinned to the screen, so it closes if the page moves under it
+addEventListener("scroll", e => { if (menu.isConnected && !menu.contains(e.target)) menu.hidePopover(); }, true);
+
 function message(t) {
   const li = el("li");
   const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
   if (info) {
     const p = parties(t.text, info.type, bankName(t));
-    head.append(el("b", money(info.amount)), el("div", "From: " + p.from), el("div", "To: " + p.to));
+    head.append(el("b", money(info.amount)), el("div", p.from + " → " + p.to));
   }
   li.append(head, el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
   if (!parseMessage(t.text)) {
@@ -349,34 +413,24 @@ function message(t) {
   if (info?.type === "income" || info?.type === "expense" || info?.manual) { li.append(trash(t)); li.classList.add("can-delete"); }
   if (!info) li.classList.add("raw");
   if (info?.type !== "expense") return li;
-  const cat = el("select"), minor = el("select"), via = el("select"), picks = el("div", "", "picks");
+  const via = el("select"), picks = el("div", "", "picks");
   const typed = manual(t.text);
-  cat.setAttribute("aria-label", "Category");
-  minor.setAttribute("aria-label", "Sub category");
   via.setAttribute("aria-label", "Paid using");
-  cat.append(...names().map(n => el("option", n)));
-  cat.value = categoryOf(t);
-  cat.onchange = () => typed ? save(`_manual/${t.id}/c`, cat.value) : save(keyFor(t), cat.value);
-  const subs = subsOf(categoryOf(t));
-  minor.append(...["", ...subs].map(n => Object.assign(el("option", n || "Sub category?"), { value: n })));
-  minor.value = subOf(t);
-  minor.onchange = () => {
-    if (typed) return save(`_manual/${t.id}/s`, minor.value || null);
-    save("_sub/" + t.id, minor.value || null);
-    // Later payments to the same payee start with this one
-    if (payeeKey(t) && minor.value) save("_psub/" + payeeKey(t), minor.value);
+  const choose = (category, chosen) => {
+    if (typed) {
+      save(`_manual/${t.id}/c`, category);
+      return save(`_manual/${t.id}/s`, chosen || null);
+    }
+    save(keyFor(t), category);
+    // "" records that this payment has no sub category, whatever the payee's usual one is
+    if (subsOf(category).length) save("_sub/" + t.id, chosen);
+    if (payeeKey(t) && chosen) save("_psub/" + payeeKey(t), chosen);
   };
   via.append(...[...new Set(["", viaOf(t), ...PAID])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
   via.value = viaOf(t);
   via.onchange = () => save("_via/" + t.id, via.value || null);
-  picks.append(cat, ...(subs.length ? [minor] : []), via);
+  picks.append(picker(categoryOf(t), subOf(t), choose), via);
   li.append(picks);
-  if (typed) return li;
-  const who = payee(t.text);
-  const note = !who ? "No To name found, so a category applies to this payment only."
-    : saved[keyFor(t)] ? `Rule: payments to ${who} are ${categoryOf(t)}.`
-    : categoryOf(t) === "Others" ? `Pick a category to remember it for ${who}.` : "";
-  if (note) li.append(el("div", note, "note"));
   return li;
 }
 
@@ -623,39 +677,25 @@ function renderForm() {
   document.querySelectorAll("#entryType button").forEach(o => o.setAttribute("aria-pressed", o.dataset.type === form.type));
   $("nameLabel").textContent = form.type === "income" ? "From" : "To";
   $("expenseOnly").hidden = form.type !== "expense";
-  $("chips").replaceChildren(...[...subsOf($("category").value), "+ New"].map(n => {
-    const chip = el("button", n);
-    chip.type = "button";
-    chip.setAttribute("aria-pressed", n === "+ New" ? form.adding : !form.adding && n === form.sub);
-    chip.onclick = () => {
-      form.adding = n === "+ New";
-      form.sub = form.adding || form.sub === n ? "" : n;
-      renderForm();
-    };
-    return chip;
-  }));
-  $("newSubBox").hidden = !form.adding;
+  $("categoryBox").replaceChildren(picker(form.c, form.sub, (c, x) => { form.c = c; form.sub = x; renderForm(); }));
 }
 $("add").onclick = () => {
-  form = { type: "expense", sub: "", adding: false };
-  for (const id of ["amount", "name", "newSub"]) $(id).value = "";
+  form = { type: "expense", c: names().includes("Others") ? "Others" : names()[0], sub: "" };
+  for (const id of ["amount", "name"]) $(id).value = "";
   $("entryError").textContent = "";
   $("date").value = $("date").max = dateValue(new Date());
-  $("category").replaceChildren(...names().map(n => el("option", n)));
   $("paid").replaceChildren(...PAID.map(n => el("option", n)));
   $("paid").value = "Cash";
   renderForm();
   $("entry").showModal();
 };
 document.querySelectorAll("#entryType button").forEach(b => b.onclick = () => { form.type = b.dataset.type; renderForm(); });
-$("category").onchange = () => { form.sub = ""; form.adding = false; renderForm(); };
 // A payee with a rule fills in its category
 $("name").onchange = () => {
   const key = clean($("name").value.trim().toLowerCase());
   if (!names().includes(saved[key])) return;
-  $("category").value = saved[key];
-  form.sub = saved._psub?.[key] || "";
-  form.adding = false;
+  form.c = saved[key];
+  form.sub = subsOf(form.c).includes(saved._psub?.[key]) ? saved._psub[key] : "";
   renderForm();
 };
 $("entry").oninput = () => $("entryError").textContent = "";
@@ -668,11 +708,8 @@ $("saveEntry").onclick = () => {
   const id = idFor(new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime());
   const item = { type: form.type, amount, name: $("name").value.trim() };
   if (form.type === "expense") {
-    item.c = $("category").value;
-    const added = form.adding ? $("newSub").value.replace(/,/g, " ").trim() : "";
-    const list = subsOf(item.c);
-    item.s = list.find(x => x.toLowerCase() === added.toLowerCase()) || added || form.sub;
-    if (item.s && !list.includes(item.s)) save("_list", catList().map(c => c.n === item.c ? { ...c, s: [...list, item.s].join(", ") } : c));
+    item.c = form.c;
+    item.s = form.sub;
     save("_via/" + id, $("paid").value);
   }
   save("_manual/" + id, item);
