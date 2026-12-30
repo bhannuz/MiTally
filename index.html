@@ -176,6 +176,7 @@ li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;back
   </section>
 
   <section id="analytics" hidden>
+    <details id="years"><summary>Year view</summary><select id="year" aria-label="Year"></select><div id="yearBody"></div></details>
     <div id="overview" class="two">
       <div>
         <div id="kind" class="seg" role="group" aria-label="Show">
@@ -210,6 +211,10 @@ li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;back
   <button id="close">Close</button>
   <h2>Profile</h2><div id="user"></div>
   <h2>Categories</h2><p id="note" role="alert"></p><div id="editor"></div>
+  <h2>Import from Excel</h2>
+  <input type="file" id="file" accept=".xlsx" aria-label="Excel file">
+  <p id="importNote" role="status"></p>
+  <p><button id="doImport" hidden>Import</button> <button id="undoImport" hidden>Undo import</button></p>
   <h2>Payee rules</h2><div id="rules"></div>
 </dialog>
 
@@ -232,7 +237,8 @@ li .pick{flex:1.6;min-width:0;height:28px;padding:0 10px;border-radius:14px;back
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+import { getDatabase, ref, onValue, set, update } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+import { build, readSheet, slot } from "./import.js";
 import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
 
 const app = initializeApp({
@@ -249,7 +255,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
+let past = {}, pending = null, inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -284,9 +290,15 @@ function categoryOf(t) {
 }
 // Sender from the shortcut (if sent) plus the message text
 const source = t => (senders[t.id] || "") + " " + t.text;
-const bankName = t => manual(t.text) ? "Manual" : bankOf(source(t));
+const bankName = t => {
+  const m = manual(t.text);
+  if (!m) return bankOf(source(t));
+  if (!m.v) return "Manual";
+  const bank = bankOf(m.v);
+  return bank === "Other bank" ? m.v : bank;
+};
 const PAID = [...APPS.map(a => a[0]), "Card", "Net banking", "Cash"];
-const viaOf = t => saved._via?.[t.id] || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
+const viaOf = t => saved._via?.[t.id] || manual(t.text)?.v || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
 const failed = () => $("status").textContent = $("note").textContent = "Not saved. Check the Firebase rules.";
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
@@ -418,8 +430,7 @@ function message(t) {
   via.setAttribute("aria-label", "Paid using");
   const choose = (category, chosen) => {
     if (typed) {
-      save(`_manual/${t.id}/c`, category);
-      return save(`_manual/${t.id}/s`, chosen || null);
+      return update(ref(db, paths[t.id]), { c: category, s: chosen || "" }).catch(failed);
     }
     save(keyFor(t), category);
     // "" records that this payment has no sub category, whatever the payee's usual one is
@@ -647,9 +658,17 @@ function renderEditor() {
     next._psub = move(saved._psub, key => saved[key] === before);
     next._sub = move(saved._sub, id => entries.some(([e, v]) => e === id && categoryOf({ id, text: v.text }) === before));
     for (const m of Object.values(next._manual)) if (m.c === name && renamed.has(m.s)) m.s = renamed.get(m.s);
+    // Imported history follows a renamed category or sub category
+    const moved = {};
+    for (const [id, m] of Object.entries(past)) {
+      if (!before || m.c !== before) continue;
+      if (name !== before) moved[id + "/c"] = name;
+      if (renamed.has(m.s)) moved[id + "/s"] = renamed.get(m.s);
+    }
     editing = -1;
     $("note").textContent = "";
     set(ref(db, "categories"), next).catch(failed);
+    if (Object.keys(moved).length) update(ref(db, "history"), moved).catch(failed);
   };
   cancel.onclick = () => { editing = -1; renderEditor(); };
   form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("s", "Sub categories, e.g. Lunch, Dinner"), field("b", "Monthly budget ₹", "number"), done, cancel);
@@ -660,12 +679,93 @@ function renderEditor() {
 function render() {
   const typed = Object.entries(saved._manual || {});
   paths = { ...inboxPaths, ...Object.fromEntries(typed.map(([id]) => [id, "categories/_manual/" + id])) };
-  entries = [...inbox, ...typed.map(([id, m]) => [id, { text: "manual:" + JSON.stringify(m) }])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const old = Object.entries(past);
+  for (const [id] of old) paths[id] = "history/" + id;
+  entries = [...inbox, ...[...typed, ...old].map(([id, m]) => [id, { text: "manual:" + JSON.stringify(m) }])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const copies = repeats(entries);
   for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
   entries = entries.filter(e => !copies.has(e[0]));
-  renderHome(); renderAnalytics(); renderRules();
+  renderHome(); renderAnalytics(); renderRules(); renderYears();
+  $("undoImport").hidden = !old.length;
 }
+
+function renderYears() {
+  const all = {};
+  for (const [id, v] of entries) {
+    const p = parseMessage(v.text);
+    if (!p) continue;
+    const y = new Date(pushTime(id)).getFullYear();
+    all[y] ||= { income: 0, expense: 0, invest: 0, cats: {} };
+    all[y][p.type] += p.amount;
+    if (p.type === "expense") {
+      const c = categoryOf({ id, text: v.text });
+      all[y].cats[c] = (all[y].cats[c] || 0) + p.amount;
+    }
+  }
+  const list = Object.keys(all).sort().reverse(), chosen = list.includes($("year").value) ? $("year").value : list[0];
+  $("year").replaceChildren(...list.map(y => el("option", y)));
+  $("yearBody").replaceChildren();
+  if (!chosen) return;
+  $("year").value = chosen;
+  const y = all[chosen];
+  $("yearBody").append(row("Income", money(y.income)), row("Expenses", money(y.expense)), row("Investments", money(y.invest)), el("h2", "By category"),
+    ...Object.entries(y.cats).sort((a, b) => b[1] - a[1]).map(([n, v]) => row(n, money(v), colorOf(n))));
+}
+$("year").onchange = renderYears;
+
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  pending = null;
+  $("doImport").hidden = true;
+  if (!file) return;
+  $("importNote").textContent = "Reading...";
+  try {
+    const existing = new Map();
+    for (const [id, v] of entries) {
+      const p = parseMessage(v.text);
+      if (!p || past[id]) continue;
+      const key = slot(new Date(pushTime(id)), p.type, p.amount);
+      existing.set(key, (existing.get(key) || 0) + 1);
+    }
+    pending = build(await readSheet(file), existing);
+    const c = pending.count;
+    $("importNote").textContent = `Expenses ${c.expense}, Investments ${c.invest}, Income ${c.income}. Skipped ${c.skipped}, already there ${c.already}.`;
+    $("doImport").hidden = !Object.keys(pending.items).length;
+  } catch {
+    $("importNote").textContent = "Could not read this file.";
+  }
+};
+$("doImport").onclick = async () => {
+  if (!pending) return;
+  $("doImport").disabled = true;
+  $("importNote").textContent = "Importing...";
+  try {
+    // Add the sheet's categories, keeping the ones already set up
+    const cats = catList().map(c => ({ ...c })), real = new Map();
+    for (const [name, subs] of pending.cats) {
+      let c = cats.find(c => c.n.toLowerCase() === name.toLowerCase());
+      const have = c ? subsOf(c.n) : [];
+      if (!c) cats.push(c = { n: name, k: "", id: name });
+      c.s = [...new Set([...have, ...subs])].join(", ");
+      real.set(name, c.n);
+    }
+    const items = Object.entries(pending.items).map(([id, m]) => [id, m.c ? { ...m, c: real.get(m.c) } : m]);
+    await set(ref(db, "categories/_list"), cats);
+    for (let i = 0; i < items.length; i += 1000) await update(ref(db, "history"), Object.fromEntries(items.slice(i, i + 1000)));
+    $("importNote").textContent = `Imported ${items.length} entries.`;
+    $("doImport").hidden = true;
+  } catch {
+    $("importNote").textContent = "Import failed. Publish the new database rules and try again.";
+  }
+  $("doImport").disabled = false;
+};
+let sureUndo = false;
+$("undoImport").onclick = () => {
+  if (!sureUndo) { sureUndo = true; $("undoImport").textContent = "Tap again to remove imported entries"; return; }
+  sureUndo = false;
+  $("undoImport").textContent = "Undo import";
+  set(ref(db, "history"), null).then(() => $("importNote").textContent = "Imported entries removed.").catch(failed);
+};
 
 // An ID in the same shape as Firebase's, carrying the chosen date and time
 function idFor(time) {
@@ -800,7 +900,7 @@ onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
   $("entry").close();
-  inbox = []; inboxPaths = {}; saved = {}; picked = ""; day = 0; editing = -1;
+  inbox = []; inboxPaths = {}; past = {}; pending = null; saved = {}; picked = ""; day = 0; editing = -1;
   render();
   $("editor").replaceChildren();
   showUser(user);
@@ -809,6 +909,7 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
   const denied = () => $("status").textContent = "Access denied. Check the database rules.";
   stops = [
+    onValue(ref(db, "history"), snap => { past = snap.val() || {}; render(); }, () => $("status").textContent = "Publish the new rules to use Excel import."),
     onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; renderEditor(); render(); }, denied),
     onValue(ref(db, "inbox"), snap => {
       inboxPaths = {}; senders = {};

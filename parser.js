@@ -9,9 +9,19 @@ const INCOME = /^(credited|received|deposited|refunded|refund|cashback|credit|cr
 const INVEST = /\b(sip|mutual fund|zerodha|groww|upstox|kuvera|ppf|nps|recurring deposit|fixed deposit|indian clearing)\b/i;
 const REF = /\b(?:ref(?:erence)?|utr|rrn|upi)\b[\s.:#/-]*(?:no\.?|id)?[\s.:#/-]*(\d{9,})/i;
 
-export const manual = text => text?.startsWith("manual:") ? JSON.parse(text.slice(7)) : null;
+const typedCache = new Map(), parsed = new Map(), months = new WeakMap();
+export function manual(text) {
+  if (!text?.startsWith("manual:")) return null;
+  if (!typedCache.has(text)) typedCache.set(text, JSON.parse(text.slice(7)));
+  return typedCache.get(text);
+}
 
 export function parseMessage(text = "") {
+  if (!parsed.has(text)) parsed.set(text, read(text));
+  return parsed.get(text);
+}
+
+function read(text) {
   const own = manual(text);
   if (own) return { type: own.type, amount: own.amount, manual: true };
   if (IGNORE.test(text)) return null;
@@ -73,14 +83,23 @@ export function repeats(entries) {
   return found;
 }
 
+// Each list of entries is sorted into months once
 export function monthList(entries, now = new Date()) {
-  const skip = repeats(entries), list = [];
+  if (!months.has(entries)) months.set(entries, byMonth(entries));
+  return months.get(entries).get(now.getFullYear() * 12 + now.getMonth()) || [];
+}
+
+function byMonth(entries) {
+  const skip = repeats(entries), map = new Map();
   for (const [id, { text }] of [...entries].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const p = parseMessage(text);
     const date = new Date(pushTime(id));
-    if (p && !skip.has(id) && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) list.push({ id, text, date, ...p });
+    if (!p || skip.has(id)) continue;
+    const key = date.getFullYear() * 12 + date.getMonth();
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push({ id, text, date, ...p });
   }
-  return list;
+  return map;
 }
 
 export function monthTotals(entries, now) {
