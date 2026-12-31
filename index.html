@@ -250,6 +250,18 @@ dialog{height:100dvh;max-height:100dvh}
 dialog .sec input,dialog .sec select{font-size:16px}
 #editor>.tile{flex-direction:column;align-items:stretch;margin-bottom:8px}
 #drawer:has(input:focus){padding-bottom:60vh}
+#history #view{display:flex;gap:0;background:none;padding:0;border-radius:0;border-bottom:2px solid var(--ind);margin-bottom:8px}
+#history #view button{flex:1;background:none;border-radius:0;color:var(--mute);font-weight:400;padding:6px 0;border-bottom:3px solid transparent;margin-bottom:-2px}
+#history #view button[aria-pressed=true]{background:none;color:var(--lime);font-weight:700;border-bottom-color:var(--lime)}
+#tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#tiles button{display:flex;flex-direction:column;align-items:center;gap:0;background:var(--bg);border:2px solid transparent;border-radius:10px;padding:5px 2px;line-height:1.35;text-align:center;font-size:11px}
+#tiles button b{font-size:13px;min-width:0;text-align:center}
+#tiles button.h0{background:#2a2466}
+#tiles button.h1{background:#5b3a78}
+#tiles button.h2{background:#8f5260}
+#tiles button.h3{background:#a85a2c}
+#tiles button.h4{background:#c2620f}
+#tiles button[aria-pressed=true]{border-color:var(--lime);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -644,7 +656,9 @@ function renderPeriod(now, all, selected) {
   const peak = Math.max(...totals, 1);
   const chip = (label, value, on, pick) => {
     const b = el("button");
-    b.append(el("span", label), bar(value / peak), el("b", value ? short(value) : "–"));
+    b.append(el("span", label), el("b", value ? short(value) : "–"));
+    // Five shades, from the lowest spending to the highest
+    if (value) b.classList.add("h" + Math.min(4, Math.floor(value / peak * 4.99)));
     b.setAttribute("aria-pressed", on);
     b.onclick = () => { setMonth(pick); open = null; render(); toCategories(); };
     return b;
