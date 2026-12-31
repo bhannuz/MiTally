@@ -231,6 +231,25 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
 .catHead{grid-template-columns:10px minmax(0,1fr) auto auto;border-radius:18px;background:var(--bg)}
 .catHead i{width:10px;height:10px;border-radius:50%}
 .catHead>small{color:var(--mute)}
+li .meta{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0}
+li>span{grid-row:2}
+li .meta .from{font-size:11px;color:var(--mute);white-space:nowrap}
+li .meta time{position:static;margin-left:auto;font-size:11px;white-space:nowrap}
+li .meta .del{position:static;flex:none;width:28px;height:28px}
+li>small{grid-row:3}
+li>button{grid-row:4}
+li b{padding-right:0}
+li.raw span{padding-top:0}
+#tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+#tiles button{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:6px;background:none;border-radius:8px;padding:5px 6px;text-align:left;font-size:12px}
+#tiles button .track{height:6px;background:var(--bg)}
+#tiles button b{font-size:12px;min-width:38px;text-align:right}
+#tiles button[aria-pressed=true]{background:var(--ind);color:var(--ink)}
+#tiles button[aria-pressed=true] .track i{background:var(--lime)}
+dialog{height:100dvh;max-height:100dvh}
+dialog .sec input,dialog .sec select{font-size:16px}
+#editor>.tile{flex-direction:column;align-items:stretch;margin-bottom:8px}
+#drawer:has(input:focus){padding-bottom:60vh}
 </style>
 </head>
 <body>
@@ -244,7 +263,7 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
   <p id="status" role="status">Sign in to see your money.</p>
   <nav>
     <button data-tab="home" aria-pressed="true">Home</button>
-    <button data-tab="analytics" aria-pressed="false">Analytics</button>
+    <button data-tab="analytics" aria-pressed="false">Statistics</button>
   </nav>
   <div id="bar">
     <div id="range" class="seg" role="group" aria-label="Show">
@@ -269,7 +288,7 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
       </div>
       <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><b id="period"></b><button id="next" aria-label="Next">&#8250;</button></div>
       <div id="kind" role="group" aria-label="Show"><button data-kind="expense">Spent</button><button data-kind="income">Received</button></div>
-      <div id="ring"><div><small id="onDate"></small><b id="spent"></b></div></div>
+      <small id="onDate"></small><b id="spent"></b>
       <p id="compare"></p>
       <div id="calendar"></div><div id="tiles"></div><div id="bars"></div>
     </div>
@@ -500,8 +519,9 @@ function message(t) {
     const p = parties(t.text, info.type, bankName(t));
     head.append(el("b", money(info.amount)), el("div", p.from + " → " + p.to));
   }
-  head.prepend(el("small", sources(t), "from"));
-  li.append(head, el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
+  const meta = el("div", "", "meta");
+  meta.append(el("span", sources(t), "from"), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
+  li.append(meta, head);
   if (!parseMessage(t.text)) {
     const del = el("button", "Delete");
     let sure = false;
@@ -512,7 +532,7 @@ function message(t) {
     li.append(el("small", skipReason(t.text)), del);
   }
   // Typed-in entries of any type can be deleted
-  if (info?.type === "income" || info?.type === "expense" || info?.manual) { li.append(trash(t)); li.classList.add("can-delete"); }
+  if (info?.type === "income" || info?.type === "expense" || info?.manual) meta.append(trash(t));
   if (!info) li.classList.add("raw");
   if (info?.type !== "expense") return li;
   const via = el("select"), picks = el("div", "", "picks");
@@ -618,9 +638,13 @@ function renderPeriod(now, all, selected) {
   $("compare").textContent = "";
   if (view === "day") renderDays(now, all, selected);
   // A chip picks a month or year and stays on the same tab
+  const firstYear = entries.length ? new Date(pushTime(entries[0][0])).getFullYear() : today.getFullYear();
+  const totals = view === "month" ? Array.from({ length: 12 }, (_, i) => sum(ofKind(new Date(y, i, 1))))
+    : view === "year" ? Array.from({ length: today.getFullYear() - firstYear + 1 }, (_, i) => sum(yearList(firstYear + i))) : [];
+  const peak = Math.max(...totals, 1);
   const chip = (label, value, on, pick) => {
     const b = el("button");
-    b.append(el("span", label), el("b", value ? short(value) : "–"));
+    b.append(el("span", label), bar(value / peak), el("b", value ? short(value) : "–"));
     b.setAttribute("aria-pressed", on);
     b.onclick = () => { setMonth(pick); open = null; render(); toCategories(); };
     return b;
@@ -664,9 +688,6 @@ function renderAnalytics() {
   }));
   $("paidBox").hidden = kind === "income";
   $("paidCount").textContent = methods.length + (methods.length === 1 ? " method" : " methods");
-  let turn = 0;
-  const slices = groups.map(([n, v], i) => `${color(n, i)} ${turn}% ${turn += v / total * 100}%`);
-  $("ring").style.background = slices.length ? `conic-gradient(${slices})` : "var(--ind)";
   $("paidList").replaceChildren();
   if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).reverse(), categoryOf));
 
@@ -894,7 +915,8 @@ function renderEditor() {
   };
   cancel.onclick = () => { editing = -1; renderEditor(); };
   form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("s", "Sub categories, e.g. Lunch, Dinner"), field("b", "Monthly budget ₹", "number"), done, cancel);
-  $("editor").append(el("p"), form);
+  $("editor").prepend(form);
+  form.scrollIntoView?.({ block: "start" });
 }
 
 // SMS messages and typed-in entries are shown as one list
