@@ -222,6 +222,15 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
 #kind button{background:none;border-radius:18px;padding:3px 16px;font-size:13px;color:var(--mute)}
 #kind button[aria-pressed=true]{background:var(--k);color:var(--bg);font-weight:700}
 #onDate{display:block;color:var(--mute)}
+.sum{float:right;font-weight:600}
+.from{display:block;font-size:11px;color:var(--mute)}
+#ring{width:min(210px,62vw);aspect-ratio:1;border-radius:50%;margin:10px auto;display:grid;place-items:center;position:relative;text-align:center}
+#ring::before{content:"";position:absolute;inset:13%;border-radius:50%;background:var(--card)}
+#ring>div{position:relative}
+#ring #spent{font-size:clamp(18px,6vw,24px)}
+.catHead{grid-template-columns:10px minmax(0,1fr) auto auto;border-radius:18px;background:var(--bg)}
+.catHead i{width:10px;height:10px;border-radius:50%}
+.catHead>small{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -260,12 +269,12 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
       </div>
       <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><b id="period"></b><button id="next" aria-label="Next">&#8250;</button></div>
       <div id="kind" role="group" aria-label="Show"><button data-kind="expense">Spent</button><button data-kind="income">Received</button></div>
-      <small id="onDate"></small><b id="spent"></b>
+      <div id="ring"><div><small id="onDate"></small><b id="spent"></b></div></div>
       <p id="compare"></p>
       <div id="calendar"></div><div id="tiles"></div><div id="bars"></div>
     </div>
-    <details id="paidBox" class="sec"><summary>Paid using <button id="editPaid">Edit</button></summary><div id="apps"></div><div id="paidList"></div></details>
-    <details id="catsBox" class="sec"><summary id="catsTitle">Categories</summary><div id="cats"></div></details>
+    <details id="catsBox" class="sec" open><summary id="catsTitle">Categories</summary><div id="cats"></div></details>
+    <details id="paidBox" class="sec"><summary>Paid using <span id="paidCount" class="sum"></span></summary><div id="apps"></div><div id="paidList"></div></details>
     <p><button id="csv">Download CSV</button></p>
   </section>
 
@@ -276,6 +285,7 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
   <details class="sec"><summary>Categories</summary><p id="note" role="alert"></p><div id="editor"></div></details>
   <details class="sec" id="methodsBox"><summary id="methodsTitle">Paid using</summary><div id="methods"></div></details>
   <details class="sec"><summary>Payee rules</summary><div id="rules"></div></details>
+  <details class="sec"><summary>Paid using rules</summary><p><small>If a message contains the words, it is marked with that method.</small></p><div id="vrules"></div></details>
   <details class="sec"><summary>Import from Excel</summary>
     <input type="file" id="file" accept=".xlsx,.csv" aria-label="Excel or CSV file">
     <p id="importNote" role="status"></p>
@@ -368,7 +378,8 @@ const PAID = [...APPS.map(a => a[0]), "Card", "Net banking", "Cash"];
 const renamedTo = name => { const hit = (saved._alias || []).find(a => a[0] === name); return hit ? hit[1] : name; };
 const methodNames = () => [...new Set([...(saved._methods || PAID), ...PAID.map(renamedTo)])].filter(n => n && (!saved._methods || saved._methods.includes(n)));
 const viaOf = t => renamedTo(rawVia(t));
-const rawVia = t => saved._via?.[t.id] || manual(t.text)?.v || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
+const ruleVia = t => (saved._vrules || []).find(r => source(t).toLowerCase().includes(r[0]))?.[1];
+const rawVia = t => saved._via?.[t.id] || manual(t.text)?.v || ruleVia(t) || appOf(source(t)) || (bankName(t) !== "Other bank" ? bankName(t) : String(senders[t.id] || ""));
 const failed = () => $("status").textContent = $("note").textContent = "Not saved. Check the Firebase rules.";
 const save = (path, value) => set(ref(db, "categories/" + path), value).catch(failed);
 
@@ -474,6 +485,14 @@ function picker(category, chosen, onPick) {
 // The menu is pinned to the screen, so it closes if the page moves under it
 addEventListener("scroll", e => { if (menu.isConnected && !menu.contains(e.target)) menu.hidePopover(); }, true);
 
+// Where an entry came from; a payment reported twice shows both
+function sources(t) {
+  const copies = [].concat(paths[t.id] || t.id);
+  if (copies[0].startsWith("history/")) return "Imported";
+  if (manual(t.text)) return "Typed";
+  return [...new Set(copies.map(p => String(senders[p.split("/").pop()] || "").includes("@") ? "\u2709 Mail" : "\u{1F4AC} SMS"))].join(" + ");
+}
+
 function message(t) {
   const li = el("li");
   const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
@@ -481,6 +500,7 @@ function message(t) {
     const p = parties(t.text, info.type, bankName(t));
     head.append(el("b", money(info.amount)), el("div", p.from + " → " + p.to));
   }
+  head.prepend(el("small", sources(t), "from"));
   li.append(head, el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
   if (!parseMessage(t.text)) {
     const del = el("button", "Delete");
@@ -526,7 +546,7 @@ function renderHome() {
   // Seven days can reach into the month before
   const recent = [new Date(now.getFullYear(), now.getMonth() - 1, 1), now].flatMap(m => monthList(entries, m));
   const all = { income: 0, expense: 0, invest: 0, ...group(recent.filter(t => t.date >= from), t => t.type) };
-  $("totals").replaceChildren(...[["Income", all.income, "#a3e635"], ["Expenses", all.expense, "#fb923c"], ["Investments", all.invest, "#38bdf8"]].map(([n, v, color]) => {
+  $("totals").replaceChildren(...[["Expenses", all.expense, "#fb923c"], ["Income", all.income, "#a3e635"], ["Investments", all.invest, "#38bdf8"]].map(([n, v, color]) => {
     const tile = el("div", "", "card");
     tile.style.setProperty("--c", color);
     tile.append(el("span", n), el("b", money(v)));
@@ -537,9 +557,12 @@ function renderHome() {
     const d = el("details");
     d.dataset.key = key;
     d.open = state.get(key) ?? initial;
-    d.append(el("summary", label), ...children);
+    const head = el("summary", label[0]);
+    if (label[1]) head.append(el("span", money(label[1]), "sum"));
+    d.append(head, ...children);
     return d;
   };
+  const subtotal = list => sum(list.map(t => ({ amount: parseMessage(t.text)?.amount || 0 })));
   const groups = [
     ["today", "Today", t => sameDay(t.date, now)],
     ["yesterday", "Yesterday", t => sameDay(t.date, yesterday)],
@@ -547,7 +570,7 @@ function renderHome() {
   ];
   const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
     .filter(t => t.date >= daysAgo(6)).reverse();
-  $("list").replaceChildren(...[["income", "Income"], ["expense", "Expenses"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
+  $("list").replaceChildren(...[["expense", "Expenses"], ["income", "Income"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
     const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
     if (!items.length) return [];
     const inner = groups.flatMap(([key, label, match]) => {
@@ -555,9 +578,9 @@ function renderHome() {
       if (!list.length) return [];
       const ul = el("ul");
       ul.append(...list.map(message));
-      return [fold(type + "-" + key, `${label} (${list.length})`, [ul], key === "today")];
+      return [fold(type + "-" + key, [`${label} (${list.length})`, subtotal(list)], [ul], key === "today")];
     });
-    return [fold(type, `${title} (${items.length})`, inner, type === "income" || type === "expense")];
+    return [fold(type, [`${title} (${items.length})`, subtotal(items)], inner, type === "income" || type === "expense")];
   }));
   if (!rows.length) $("list").append(el("p", "No messages in the last 7 days."));
 }
@@ -640,18 +663,23 @@ function renderAnalytics() {
     return card;
   }));
   $("paidBox").hidden = kind === "income";
+  $("paidCount").textContent = methods.length + (methods.length === 1 ? " method" : " methods");
+  let turn = 0;
+  const slices = groups.map(([n, v], i) => `${color(n, i)} ${turn}% ${turn += v / total * 100}%`);
+  $("ring").style.background = slices.length ? `conic-gradient(${slices})` : "var(--ind)";
   $("paidList").replaceChildren();
   if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).reverse(), categoryOf));
 
   $("catsTitle").textContent = (kind === "income" ? "Received from" : "Categories") + ": " + (view === "year" ? y : selected ? new Date(y, now.getMonth(), selected).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : now.toLocaleDateString("en-IN", { month: "long", year: "numeric" }));
   $("cats").replaceChildren(...groups.flatMap(([n, v], i) => {
-    const head = el("button", "", "catHead"), icon = el("i", n[0].toUpperCase()), name = el("span");
+    const head = el("button", "", "catHead"), icon = el("i"), name = el("span");
     const expanded = open?.type === "cat" && open.name === n;
     icon.style.background = color(n, i);
-    name.append(el("b", n), el("small", `${Math.round(v / total * 100)}% of total`));
+    name.append(el("b", n));
+    const share = el("small", `${Math.round(v / total * 100)}%`);
     const limit = view !== "year" && kind === "expense" && Number(catList().find(c => c.n === n)?.b) || 0;
     if (limit) name.append(el("small", `${money(sum(all.filter(t => categoryOf(t) === n)))} of ${money(limit)} budget this month`));
-    head.append(icon, name, el("b", `${money(v)} ${expanded ? "\u25B4" : "\u25BE"}`));
+    head.append(icon, name, share, el("b", `${money(v)} ${expanded ? "\u25B4" : "\u25BE"}`));
     head.setAttribute("aria-expanded", expanded);
     head.onclick = () => toggle("cat", n);
     return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).reverse(), t => kind === "expense" ? subOf(t) || "Other" : "")] : [head];
@@ -684,7 +712,7 @@ function renderDays(now, list, selected) {
       cell.disabled = new Date(now.getFullYear(), now.getMonth(), n) > today;
       cell.setAttribute("aria-pressed", n === selected);
       cell.setAttribute("aria-label", `${n} ${now.toLocaleDateString("en-IN", { month: "long" })}, ${kind === "expense" ? "spent" : "received"} ${money(value)}`);
-      if (value && n !== selected) cell.style.background = `color-mix(in srgb, var(--k) ${Math.round(12 + 33 * value / max)}%, transparent)`;
+      if (value && n !== selected) cell.style.background = `color-mix(in srgb, var(--k) ${Math.round(25 + 60 * Math.sqrt(value / max))}%, transparent)`;
       // Tapping the chosen date again goes back to the whole month
       cell.onclick = () => { day = n === selected ? -1 : n; render(); };
       return cell;
@@ -730,7 +758,33 @@ function renderMethods() {
   $("methods").replaceChildren(...allMethods().map(line), line(""));
 }
 $("drawer").addEventListener("toggle", () => renderMethods());
-$("editPaid").onclick = e => { e.preventDefault(); renderMethods(); $("profile").click(); $("methodsBox").open = true; $("methodsTitle").scrollIntoView?.(); };
+
+function renderViaRules() {
+  const rules = saved._vrules || [];
+  const line = (rule, i) => {
+    const box = el("div", "", "rule"), word = el("input"), pick = el("select");
+    word.value = rule?.[0] || "";
+    word.placeholder = "Words, e.g. xx1234 or swiggy";
+    word.setAttribute("aria-label", "Words in the message");
+    pick.setAttribute("aria-label", "Paid using");
+    pick.append(...[...new Set([...methodNames(), ...(rule ? [rule[1]] : [])])].map(n => el("option", n)));
+    if (rule) pick.value = rule[1];
+    const keep = () => {
+      const text = word.value.trim().toLowerCase();
+      if (!text) return;
+      const next = [...rules];
+      next[rule ? i : next.length] = [text, pick.value];
+      save("_vrules", next);
+    };
+    const button = el("button", rule ? "\u00d7" : "Add");
+    button.setAttribute("aria-label", rule ? "Remove rule for " + rule[0] : "Add rule");
+    button.onclick = rule ? () => save("_vrules", rules.filter((_, j) => j !== i)) : keep;
+    if (rule) word.onchange = pick.onchange = keep;
+    box.append(word, button, pick);
+    return box;
+  };
+  $("vrules").replaceChildren(...rules.map(line), line());
+}
 
 function renderRules() {
   // Keys starting "-" are single payments without a To name, "_" are settings
@@ -853,7 +907,7 @@ function render() {
   const copies = repeats(entries);
   for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
   entries = entries.filter(e => !copies.has(e[0]));
-  renderHome(); renderAnalytics(); renderRules();
+  renderHome(); renderAnalytics(); renderRules(); renderViaRules();
   $("undoImport").hidden = !old.length;
 }
 
