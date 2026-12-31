@@ -289,6 +289,9 @@ dialog .sec input,dialog .sec select{font-size:16px}
 #paidBox[open]>summary::after{content:"\2304"}
 #yearPick{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;color:#14123a}
 .subRow{display:flex;justify-content:space-between;gap:8px;width:100%;background:var(--bg);margin-bottom:4px;padding:6px 10px;font-size:13px;text-align:left}
+#login label,#login input{display:block;width:100%}
+#userList li{display:block;white-space:pre-line;font-size:13px}
+#smsUrl{overflow-wrap:anywhere;user-select:all;font-size:12px}
 </style>
 </head>
 <body>
@@ -296,6 +299,7 @@ dialog .sec input,dialog .sec select{font-size:16px}
   <button id="profile" aria-label="Open profile" hidden>&#128100;</button>
   <h1><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:8px">MiTally</h1>
   <button id="refresh" aria-label="Refresh page" title="Refresh">&#8635;</button>
+  <button id="adminButton" hidden>Admin</button>
   <button id="auth">Sign in with Google</button>
 </header>
 <main>
@@ -330,9 +334,29 @@ dialog .sec input,dialog .sec select{font-size:16px}
   </section>
 
 </main>
+<dialog id="login" class="pop" aria-labelledby="loginTitle">
+  <h2 id="loginTitle">Sign in</h2>
+  <label id="mobileRow">Mobile number<input id="mobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile"></label>
+  <p id="knownRow"><span id="known"></span> <button id="otherUser">Change</button></p>
+  <label id="emailRow">Email<input id="email" type="email" autocomplete="email"></label>
+  <label id="codeRow"><span id="codeLabel">6-digit code</span><input id="code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*"></label>
+  <label id="againRow">Confirm code<input id="again" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*"></label>
+  <p><button id="go">Sign in</button></p>
+  <p id="loginNote" role="alert"></p>
+  <p id="links"><button id="toCreate">Create account</button> <button id="forgot">Forgot code?</button> <button id="oldGoogle">Used Google before?</button></p>
+  <p><button id="closeLogin">Close</button></p>
+</dialog>
+
+<dialog id="admin" class="pop" aria-labelledby="adminTitle">
+  <h2 id="adminTitle">Admin: users</h2>
+  <ul id="userList"></ul>
+  <p><button id="closeAdmin">Close</button></p>
+</dialog>
+
 <dialog id="drawer" aria-label="Profile">
   <button id="close">Close</button>
   <details class="sec"><summary>Profile</summary><div id="user"></div></details>
+  <details class="sec" id="smsBox" hidden><summary>SMS forwarding</summary><p><small>Use this address in your iPhone shortcut. Keep it private.</small></p><p id="smsUrl"></p></details>
   <details class="sec"><summary>Categories</summary><p id="note" role="alert"></p><div id="editor"></div></details>
   <details class="sec" id="methodsBox"><summary id="methodsTitle">Paid using</summary><div id="methods"></div></details>
   <details class="sec"><summary>Payee rules</summary><div id="rules"></div></details>
@@ -363,8 +387,8 @@ dialog .sec input,dialog .sec select{font-size:16px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getDatabase, ref, onValue, set, update } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, linkWithCredential, EmailAuthProvider, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import { getDatabase, ref as rootRef, get, onValue, set, update } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
 import { build, readSheet, slot } from "./import.js";
 import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
 
@@ -378,6 +402,10 @@ const app = initializeApp({
   appId: "1:1042839804565:web:21cbf48e34121d2f9ed99c"
 });
 const auth = getAuth(app), db = getDatabase(app);
+// The first owner keeps the data at the top of the database; everyone else gets their own branch
+const OWNER = "KNoO44aB0eV68bzucKlO8T2maxR2";
+let base = "";
+const ref = (database, path) => rootRef(database, base + path);
 const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
@@ -1175,14 +1203,145 @@ $("csv").onclick = () => {
 };
 
 const hints = {
-  "auth/configuration-not-found": "Enable Authentication and Google sign-in in Firebase.",
-  "auth/operation-not-allowed": "Enable Google under Authentication > Sign-in method.",
+  "auth/operation-not-allowed": "Enable Email/Password sign-in in Firebase.",
+  "auth/invalid-credential": "Wrong mobile number or code.",
+  "auth/email-already-in-use": "That email already has an account. Sign in, or use Forgot code.",
+  "auth/too-many-requests": "Too many attempts. Wait a while, or use Forgot code.",
   "auth/unauthorized-domain": "Add " + location.hostname + " under Authentication > Settings > Authorized domains.",
+  "auth/expired-action-code": "That link has expired. Request a new one.",
+  "auth/invalid-action-code": "That link was already used. Request a new one.",
   "auth/popup-blocked": "Allow pop-ups for this site and try again."
 };
-$("auth").onclick = () =>
-  (auth.currentUser ? signOut(auth) : signInWithPopup(auth, new GoogleAuthProvider()))
-    .catch(e => $("status").textContent = "Sign-in failed: " + (hints[e.code] || e.code));
+let creating = false, mode = "signin", resetCode = new URLSearchParams(location.search).get("oobCode");
+const note = text => $("loginNote").textContent = text;
+const fail = e => note(hints[e.code] || e.message || "Something went wrong.");
+// The device remembers the mobile number, so next time only the code is typed
+const stored = () => { try { return localStorage.getItem("mobile") || ""; } catch { return ""; } };
+const remember = v => { try { localStorage.setItem("mobile", v); } catch {} };
+function openLogin(next = "signin") {
+  mode = next;
+  const known = stored(), making = mode === "create" || mode === "link";
+  $("loginTitle").textContent = { signin: "Sign in", create: "Create account", link: "Set your mobile and code", reset: "Choose a new code" }[mode];
+  $("go").textContent = { signin: "Sign in", create: "Create account", link: "Save", reset: "Save new code" }[mode];
+  $("mobileRow").hidden = mode === "reset" || (mode === "signin" && !!known);
+  $("knownRow").hidden = !(mode === "signin" && known);
+  $("known").textContent = "+91 " + known;
+  $("emailRow").hidden = !making;
+  $("email").value = mode === "link" ? auth.currentUser?.email || "" : "";
+  $("email").readOnly = mode === "link";
+  $("againRow").hidden = mode === "signin";
+  $("links").hidden = mode === "link" || mode === "reset";
+  $("toCreate").textContent = mode === "create" ? "Sign in instead" : "Create account";
+  $("code").value = $("again").value = "";
+  note("");
+  if (!$("login").open) $("login").showModal();
+}
+const mobileTyped = () => ($("mobileRow").hidden ? stored() : $("mobile").value.replace(/\D/g, "").slice(-10));
+const emailFor = async mobile => (await get(rootRef(db, "logins/" + mobile))).val();
+async function saveProfile(user, mobile) {
+  await set(rootRef(db, "logins/" + mobile), user.email);
+  await set(rootRef(db, "profiles/" + user.uid), { mobile, email: user.email, created: Date.now(), lastLogin: Date.now() });
+  remember(mobile);
+}
+$("go").onclick = async () => {
+  const mobile = mobileTyped(), pin = $("code").value;
+  if (!/^\d{6}$/.test(pin)) return note("The code must be 6 digits.");
+  if (mode !== "signin" && pin !== $("again").value) return note("The two codes do not match.");
+  if (mode !== "reset" && !/^\d{10}$/.test(mobile)) return note("Enter a 10-digit mobile number.");
+  $("go").disabled = true;
+  note("Please wait...");
+  try {
+    if (mode === "reset") {
+      await confirmPasswordReset(auth, resetCode, pin);
+      resetCode = null;
+      history.replaceState(null, "", location.pathname);
+      openLogin();
+      note("Code changed. Sign in with it.");
+    } else if (mode === "signin") {
+      const email = await emailFor(mobile);
+      if (!email) note("No account for this number.");
+      else {
+        await signInWithEmailAndPassword(auth, email, pin);
+        remember(mobile);
+        $("login").close();
+      }
+    } else {
+      if (await emailFor(mobile)) throw new Error("That mobile number is already registered.");
+      if (pin === "123456" || /^(\d)\1{5}$/.test(pin)) throw new Error("Choose a code that is harder to guess.");
+      creating = true;
+      const user = mode === "link"
+        ? (await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, pin))).user
+        : (await createUserWithEmailAndPassword(auth, $("email").value.trim(), pin)).user;
+      await saveProfile(user, mobile);
+      $("login").close();
+    }
+  } catch (e) { fail(e); }
+  creating = false;
+  $("go").disabled = false;
+};
+async function sendReset(email) {
+  await sendPasswordResetEmail(auth, email);
+}
+$("forgot").onclick = async () => {
+  const mobile = mobileTyped();
+  if (!/^\d{10}$/.test(mobile)) return note("Enter your mobile number first.");
+  try {
+    const email = await emailFor(mobile);
+    if (email) await sendReset(email);
+    note("If the number is registered, a link to set a new code has been emailed. Check Spam too.");
+  } catch (e) { fail(e); }
+};
+$("toCreate").onclick = () => openLogin(mode === "create" ? "signin" : "create");
+$("otherUser").onclick = () => { remember(""); openLogin(); };
+$("oldGoogle").onclick = async () => {
+  try {
+    const { user } = await signInWithPopup(auth, new GoogleAuthProvider());
+    if (user.uid !== OWNER) {
+      await signOut(auth);
+      note("No earlier data for that Google account. Create an account instead.");
+    }
+  } catch (e) { fail(e); }
+};
+$("closeLogin").onclick = () => $("login").close();
+// Runs after any sign-in: stops locked users and records the visit
+async function welcome(user) {
+  try {
+    if (user.uid !== OWNER && (await get(rootRef(db, "locks/" + user.uid))).val()) {
+      await signOut(auth);
+      openLogin();
+      return note("This account is locked. Contact the admin.");
+    }
+    const profile = await get(rootRef(db, "profiles/" + user.uid));
+    if (profile.exists()) return update(rootRef(db, "profiles/" + user.uid), { lastLogin: Date.now() });
+    if (user.uid === OWNER) openLogin("link");
+  } catch { $("status").textContent = "Publish the new database rules."; }
+}
+$("closeAdmin").onclick = () => $("admin").close();
+$("adminButton").onclick = async () => {
+  $("userList").replaceChildren(el("li", "Loading..."));
+  if (!$("admin").open) $("admin").showModal();
+  try {
+    const all = Object.entries((await get(rootRef(db, "profiles"))).val() || {}).sort((a, b) => b[1].created - a[1].created);
+    const locks = (await get(rootRef(db, "locks"))).val() || {};
+    const when = t => t ? new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+    $("adminTitle").textContent = `Admin: ${all.length} users`;
+    $("userList").replaceChildren(...all.map(([uid, p]) => {
+      const li = el("li", `${p.mobile}\n${p.email}\nJoined ${when(p.created)}\nLast sign-in ${when(p.lastLogin)}${locks[uid] ? "\nLOCKED" : ""}`, "person");
+      const reset = el("button", "Send reset link");
+      reset.onclick = () => sendReset(p.email).then(() => reset.textContent = "Sent", () => reset.textContent = "Not sent");
+      li.append(el("br"), reset);
+      if (uid !== OWNER) {
+        const lock = el("button", locks[uid] ? "Unlock" : "Lock");
+        lock.onclick = () => set(rootRef(db, "locks/" + uid), locks[uid] ? null : true).then(() => $("adminButton").onclick(), () => lock.textContent = "Failed");
+        li.append(" ", lock);
+      }
+      return li;
+    }));
+  } catch { $("userList").replaceChildren(el("li", "No access. Check the database rules.")); }
+};
+$("auth").onclick = () => auth.currentUser ? signOut(auth) : openLogin();
+
+if (resetCode) verifyPasswordResetCode(auth, resetCode).then(() => openLogin("reset"), e => { openLogin(); fail(e); });
 
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
@@ -1193,7 +1352,19 @@ onAuthStateChanged(auth, user => {
   render();
   $("editor").replaceChildren();
   showUser(user);
-  $("auth").textContent = user ? "Sign out" : "Sign in with Google";
+  base = user && user.uid !== OWNER ? "users/" + user.uid + "/" : "";
+  $("adminButton").hidden = user?.uid !== OWNER;
+  $("smsBox").hidden = !base;
+  $("smsUrl").textContent = "";
+  $("admin").close();
+  // While an account is being created, the sign-up step writes the profile itself
+  if (user && !creating) welcome(user);
+  if (user && base) get(ref(db, "key")).then(async found => {
+    const key = found.val() || crypto.randomUUID();
+    if (!found.exists()) await set(ref(db, "key"), key);
+    $("smsUrl").textContent = `${app.options.databaseURL}/${base}inbox/${key}.json`;
+  }).catch(() => $("status").textContent = "Publish the new database rules.");
+  $("auth").textContent = user ? "Sign out" : "Sign in";
   $("status").textContent = user ? "" : "Sign in to see your money.";
   if (!user) return;
   const denied = () => $("status").textContent = "Access denied. Check the database rules.";
