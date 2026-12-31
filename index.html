@@ -292,6 +292,35 @@ dialog .sec input,dialog .sec select{font-size:16px}
 #login label,#login input{display:block;width:100%}
 #userList li{display:block;white-space:pre-line;font-size:13px}
 #smsUrl{overflow-wrap:anywhere;user-select:all;font-size:12px}
+#login{position:fixed;inset:0;margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;padding:24px 20px;border:0;border-radius:0;background:var(--bg);color:var(--ink);overflow:auto;text-align:center}
+#login [hidden]{display:none!important}
+#login .box{max-width:340px;margin:0 auto}
+.brand{color:var(--lime);font-weight:700;margin:8px 0}
+#loginTitle{font-size:24px;margin:8px 0 0}
+#loginSub{color:var(--mute);font-size:13px;margin:6px 0 20px;overflow-wrap:anywhere}
+#dots{display:flex;justify-content:center;gap:24px;margin-bottom:20px}
+#dots i{width:16px;height:16px;border-radius:50%;background:var(--card)}
+#dots i.on{background:var(--lime)}
+#pad{display:grid;grid-template-columns:repeat(3,64px);justify-content:center;gap:12px 30px}
+#pad button{width:64px;height:64px;padding:0;border-radius:50%;background:var(--card);font-size:22px;font-weight:700}
+#pad button:last-child{font-size:14px}
+#login label{text-align:left;font-size:13px;color:var(--mute);margin-bottom:14px}
+#login input{box-sizing:border-box;margin-top:4px;padding:12px 14px;font-size:16px;border:0;border-radius:14px;background:var(--card);color:var(--ink)}
+#go{width:100%;margin-top:14px;padding:12px;border-radius:24px;background:var(--lime);color:var(--bg);font-weight:700}
+#loginNote{min-height:18px;font-size:13px}
+#links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px}
+#links button{background:none;color:var(--mute);font-size:13px;padding:6px 0}
+#toCreate,#forgot{color:var(--lime)!important}
+#links #toCreate{flex-basis:100%}
+.noteButton{grid-column:1/-1;justify-self:start;background:none;padding:2px 0;font-size:12px;color:var(--lime);text-align:left;overflow-wrap:anywhere}
+li .noteButton{grid-row:auto}
+#noteText{width:100%;box-sizing:border-box;font-size:16px}
+#search{width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px 14px;border:0;border-radius:14px;background:var(--card);color:var(--ink);font-size:16px}
+#tags{display:flex;flex-wrap:wrap;gap:6px}
+#tags button{font-size:12px;padding:4px 10px;border-radius:14px}
+#tags button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+#foundList{list-style:none;margin:0;padding:0}
+#foundList li{background:var(--card)}
 </style>
 </head>
 <body>
@@ -321,6 +350,10 @@ dialog .sec input,dialog .sec select{font-size:16px}
   </section>
 
   <section id="analytics" hidden>
+    <input id="search" type="search" placeholder="Search a word or #tag" aria-label="Search entries">
+    <div id="tags"></div>
+    <div id="results" hidden><p id="found" role="status"></p><ul id="foundList"></ul></div>
+    <div id="stats">
     <div id="view" class="seg" role="group" aria-label="Period">
       <button data-view="day">Day</button><button data-view="month">Month</button><button data-view="year">Year</button>
     </div>
@@ -331,20 +364,35 @@ dialog .sec input,dialog .sec select{font-size:16px}
     <div id="cats"></div>
     <details id="paidBox" class="sec"><summary>How you paid</summary><div id="apps"></div><div id="paidList"></div></details>
     <p><button id="csv">Download CSV</button></p>
+    </div>
   </section>
 
 </main>
-<dialog id="login" class="pop" aria-labelledby="loginTitle">
-  <h2 id="loginTitle">Sign in</h2>
-  <label id="mobileRow">Mobile number<input id="mobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile"></label>
-  <p id="knownRow"><span id="known"></span> <button id="otherUser">Change</button></p>
-  <label id="emailRow">Email<input id="email" type="email" autocomplete="email"></label>
-  <label id="codeRow"><span id="codeLabel">6-digit code</span><input id="code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*"></label>
-  <label id="againRow">Confirm code<input id="again" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*"></label>
-  <p><button id="go">Sign in</button></p>
-  <p id="loginNote" role="alert"></p>
-  <p id="links"><button id="toCreate">Create account</button> <button id="forgot">Forgot code?</button> <button id="oldGoogle">Used Google before?</button></p>
-  <p><button id="closeLogin">Close</button></p>
+<dialog id="login" aria-labelledby="loginTitle">
+  <div class="box">
+    <p class="brand">MiTally</p>
+    <h2 id="loginTitle">Welcome</h2>
+    <p id="loginSub"></p>
+    <div id="pinView">
+      <div id="dots" role="status" aria-label="Digits entered"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="pad"></div>
+    </div>
+    <div id="formView">
+      <label id="emailRow">Email<input id="email" type="email" autocomplete="username" placeholder="name@example.com"></label>
+      <label id="mobileRow">Mobile number<input id="mobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="10-digit mobile"></label>
+      <label id="codeRow"><span id="codeLabel">6-digit code</span><input id="code" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
+      <label id="againRow">Confirm code<input id="again" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
+      <button id="go">Sign in</button>
+    </div>
+    <p id="loginNote" role="alert"></p>
+    <p id="links">
+      <button id="toCreate">New here? Create account</button>
+      <button id="forgot">Forgot code?</button>
+      <button id="otherUser">Not you?</button>
+      <button id="oldGoogle">Used Google before?</button>
+      <button id="closeLogin">Not now</button>
+    </p>
+  </div>
 </dialog>
 
 <dialog id="admin" class="pop" aria-labelledby="adminTitle">
@@ -369,13 +417,20 @@ dialog .sec input,dialog .sec select{font-size:16px}
   </details>
 </dialog>
 
+<dialog id="noteDialog" class="pop" aria-labelledby="noteTitle">
+  <h2 id="noteTitle">Note</h2>
+  <input id="noteText" maxlength="120" placeholder="e.g. Team lunch #office" aria-label="Note">
+  <p><button id="noteSave">Save</button> <button id="noteCancel">Cancel</button></p>
+</dialog>
+
 <dialog id="entry" aria-labelledby="entryTitle">
   <h2 id="entryTitle">Add transaction</h2>
   <div id="entryType" class="seg" role="group" aria-label="Type">
     <button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button><button type="button" data-type="invest">Investment</button>
   </div>
   <label>Amount ₹<input id="amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-  <label><span id="nameLabel">To</span><input id="name" maxlength="40"></label>
+  <label id="nameRow">From<input id="name" maxlength="40"></label>
+  <label>Note<input id="memo" maxlength="120" placeholder="e.g. Team lunch #office"></label>
   <label>Date<input id="date" type="date"></label>
   <div id="expenseOnly">
     <div id="categoryLabel">Category</div><div id="categoryBox"></div>
@@ -387,7 +442,7 @@ dialog .sec input,dialog .sec select{font-size:16px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, linkWithCredential, EmailAuthProvider, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, linkWithCredential, EmailAuthProvider, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref as rootRef, get, onValue, set, update } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
 import { build, readSheet, slot } from "./import.js";
 import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
@@ -402,6 +457,8 @@ const app = initializeApp({
   appId: "1:1042839804565:web:21cbf48e34121d2f9ed99c"
 });
 const auth = getAuth(app), db = getDatabase(app);
+// The sign-in lasts while the app is open, so the code is asked for again next time
+setPersistence(auth, browserSessionPersistence).catch(() => {});
 // The first owner keeps the data at the top of the database; everyone else gets their own branch
 const OWNER = "KNoO44aB0eV68bzucKlO8T2maxR2";
 let base = "";
@@ -572,16 +629,36 @@ function sources(t) {
   return [...new Set(copies.map(p => String(senders[p.split("/").pop()] || "").includes("@") ? "\u2709 Mail" : "\u{1F4AC} SMS"))].join(" + ");
 }
 
+// Your own words for a payment. A typed or imported expense starts with the text it was saved with
+function noteOf(t) {
+  const typed = manual(t.text);
+  return saved._note?.[t.id] ?? (typed && typed.type !== "income" ? typed.name : "") ?? "";
+}
+let noteFor;
+function openNote(t) {
+  noteFor = t.id;
+  $("noteText").value = noteOf(t);
+  $("noteDialog").showModal();
+}
+$("noteCancel").onclick = () => $("noteDialog").close();
+$("noteSave").onclick = () => { save("_note/" + noteFor, $("noteText").value.trim()); $("noteDialog").close(); };
+$("noteText").onkeydown = e => { if (e.key === "Enter") $("noteSave").click(); };
+
 function message(t) {
   const li = el("li");
   const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
   if (info) {
     const p = parties(t.text, info.type, bankName(t));
-    head.append(el("b", money(info.amount)), el("div", p.from + " → " + p.to));
+    head.append(el("b", money(info.amount)), el("div", "From: " + p.from));
   }
   const meta = el("div", "", "meta");
   meta.append(el("span", sources(t), "from"), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
   li.append(meta, head);
+  if (info) {
+    const written = noteOf(t), edit = el("button", written ? "Note: " + written : "+ Add note", "noteButton");
+    edit.onclick = () => openNote(t);
+    li.append(edit);
+  }
   if (!parseMessage(t.text)) {
     const del = el("button", "Delete");
     let sure = false;
@@ -708,6 +785,38 @@ function dayInView() {
   if (day > 0) return day;
   return monthKey(d) === monthKey(today) ? today.getDate() : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
+
+const TAG = /#[\p{L}\p{N}_-]+/gu;
+// Searches every entry, whatever the period: notes, names, categories and the message itself
+function renderSearch() {
+  const query = $("search").value.trim().toLowerCase(), terms = query.split(/\s+/).filter(Boolean);
+  const all = entries.flatMap(([id, v]) => {
+    const p = parseMessage(v.text);
+    return p ? [{ id, text: v.text, date: new Date(pushTime(id)), ...p }] : [];
+  });
+  const tags = [...new Set(all.flatMap(t => noteOf(t).toLowerCase().match(TAG) || []))].sort();
+  $("tags").replaceChildren(...tags.map(tag => {
+    const b = el("button", tag);
+    b.setAttribute("aria-pressed", terms.includes(tag));
+    b.onclick = () => { $("search").value = terms.includes(tag) ? "" : tag; renderSearch(); };
+    return b;
+  }));
+  $("results").hidden = !terms.length;
+  $("stats").hidden = !!terms.length;
+  if (!terms.length) return $("foundList").replaceChildren();
+  const hits = all.filter(t => {
+    const typed = manual(t.text), written = noteOf(t).toLowerCase(), marked = written.match(TAG) || [];
+    const words = [written, typed ? typed.name : t.text, payee(t.text), viaOf(t), bankName(t), ...(t.type === "expense" ? [categoryOf(t), subOf(t)] : [])].join(" ").toLowerCase();
+    // A #tag must match a whole tag; a word may match any part
+    return terms.every(term => term.startsWith("#") && term.length > 1 ? marked.includes(term) : words.includes(term));
+  }).reverse();
+  const totals = group(hits, t => t.type);
+  $("found").textContent = hits.length
+    ? [`${hits.length} found`, ...[["expense", "spent"], ["income", "received"], ["invest", "invested"]].filter(([k]) => totals[k]).map(([k, word]) => `${money(totals[k])} ${word}`)].join(" · ")
+    : "Nothing found.";
+  $("foundList").replaceChildren(...hits.slice(0, 50).map(message), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
+}
+$("search").oninput = renderSearch;
 
 function renderAnalytics() {
   const now = month(), y = now.getFullYear(), m = now.getMonth(), today = new Date();
@@ -976,7 +1085,7 @@ function render() {
   const copies = repeats(entries);
   for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
   entries = entries.filter(e => !copies.has(e[0]));
-  renderHome(); renderAnalytics(); renderRules(); renderViaRules();
+  renderHome(); renderAnalytics(); renderSearch(); renderRules(); renderViaRules();
   $("undoImport").hidden = !old.length;
 }
 
@@ -1070,13 +1179,13 @@ const dateValue = d => monthKey(d) + "-" + String(d.getDate()).padStart(2, "0");
 
 function renderForm() {
   document.querySelectorAll("#entryType button").forEach(o => o.setAttribute("aria-pressed", o.dataset.type === form.type));
-  $("nameLabel").textContent = form.type === "income" ? "From" : "To";
+  $("nameRow").hidden = form.type !== "income";
   $("expenseOnly").hidden = form.type !== "expense";
   $("categoryBox").replaceChildren(picker(form.c, form.sub, (c, x) => { form.c = c; form.sub = x; renderForm(); }));
 }
 $("add").onclick = () => {
   form = { type: "expense", c: names().includes("Others") ? "Others" : names()[0], sub: "" };
-  for (const id of ["amount", "name"]) $(id).value = "";
+  for (const id of ["amount", "name", "memo"]) $(id).value = "";
   $("entryError").textContent = "";
   $("date").value = $("date").max = dateValue(new Date());
   $("paid").replaceChildren(...methodNames().map(n => el("option", n)));
@@ -1085,9 +1194,9 @@ $("add").onclick = () => {
   $("entry").showModal();
 };
 document.querySelectorAll("#entryType button").forEach(b => b.onclick = () => { form.type = b.dataset.type; renderForm(); });
-// A payee with a rule fills in its category
-$("name").onchange = () => {
-  const key = clean($("name").value.trim().toLowerCase());
+// A note that matches a payee rule fills in its category
+$("memo").onchange = () => {
+  const key = clean($("memo").value.trim().toLowerCase());
   if (!names().includes(saved[key])) return;
   form.c = saved[key];
   form.sub = subsOf(form.c).includes(saved._psub?.[key]) ? saved._psub[key] : "";
@@ -1101,7 +1210,9 @@ $("saveEntry").onclick = () => {
   if (!date || date > dateValue(now)) return $("entryError").textContent = "Choose today or an earlier date.";
   const [y, m, d] = date.split("-");
   const id = idFor(new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime());
-  const item = { type: form.type, amount, name: $("name").value.trim() };
+  const memo = $("memo").value.trim();
+  // Only income has a sender; for the rest the note is what names the entry
+  const item = { type: form.type, amount, name: form.type === "income" ? $("name").value.trim() : memo };
   const twin = entries.some(([e, v]) => {
     const p = parseMessage(v.text), who = payee(v.text) || "";
     return p?.type === item.type && p.amount === amount && dateValue(new Date(pushTime(e))) === date && who.toLowerCase() === item.name.toLowerCase();
@@ -1117,6 +1228,7 @@ $("saveEntry").onclick = () => {
     save("_via/" + id, $("paid").value);
   }
   save("_manual/" + id, item);
+  if (form.type === "income" && memo) save("_note/" + id, memo);
   $("entry").close();
 };
 
@@ -1167,6 +1279,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
   day = 0;
+  $("search").value = "";
   setKind("expense");
   view = "day";
   day = -1;
@@ -1195,8 +1308,8 @@ $("refresh").onclick = () => location.reload();
 $("csv").onclick = () => {
   // A leading quote stops spreadsheet programs running message text as a formula
   const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-  const lines = [["Date", "Type", "Amount", "Category", "Sub category", "Bank", "Paid using", "Message"], ...(view === "year" ? Array.from({ length: 12 }, (_, i) => monthList(entries, new Date(month().getFullYear(), i, 1))).flat() : monthList(entries, month())).map(t =>
-    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", t.type === "expense" ? subOf(t) : "", bankName(t), viaOf(t), manual(t.text) ? manual(t.text).name : t.text])];
+  const lines = [["Date", "Type", "Amount", "Category", "Sub category", "Bank", "Paid using", "Note", "Message"], ...(view === "year" ? Array.from({ length: 12 }, (_, i) => monthList(entries, new Date(month().getFullYear(), i, 1))).flat() : monthList(entries, month())).map(t =>
+    [t.date.toLocaleDateString("en-IN"), t.type, t.amount, t.type === "expense" ? categoryOf(t) : "", t.type === "expense" ? subOf(t) : "", bankName(t), viaOf(t), noteOf(t), manual(t.text) ? manual(t.text).name : t.text])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   Object.assign(el("a"), { href: url, download: `mitally-${view === "year" ? month().getFullYear() : monthKey(month())}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -1204,7 +1317,7 @@ $("csv").onclick = () => {
 
 const hints = {
   "auth/operation-not-allowed": "Enable Email/Password sign-in in Firebase.",
-  "auth/invalid-credential": "Wrong mobile number or code.",
+  "auth/invalid-credential": "Wrong email or code.",
   "auth/email-already-in-use": "That email already has an account. Sign in, or use Forgot code.",
   "auth/too-many-requests": "Too many attempts. Wait a while, or use Forgot code.",
   "auth/unauthorized-domain": "Add " + location.hostname + " under Authentication > Settings > Authorized domains.",
@@ -1215,64 +1328,106 @@ const hints = {
 let creating = false, mode = "signin", resetCode = new URLSearchParams(location.search).get("oobCode");
 const note = text => $("loginNote").textContent = text;
 const fail = e => note(hints[e.code] || e.message || "Something went wrong.");
-// The device remembers the mobile number, so next time only the code is typed
-const stored = () => { try { return localStorage.getItem("mobile") || ""; } catch { return ""; } };
-const remember = v => { try { localStorage.setItem("mobile", v); } catch {} };
-function openLogin(next = "signin") {
+// The device remembers the email, so next time only the code is typed
+const stored = () => { try { return localStorage.getItem("email") || ""; } catch { return ""; } };
+const remember = v => { try { localStorage.setItem("email", v); } catch {} };
+const masked = e => e.replace(/^(.{1,2})[^@]*/, "$1•••");
+let pin = "", busy = false;
+const startView = () => resetCode ? "reset" : stored() ? "pin" : "signin";
+function openLogin(next = startView()) {
   mode = next;
-  const known = stored(), making = mode === "create" || mode === "link";
-  $("loginTitle").textContent = { signin: "Sign in", create: "Create account", link: "Set your mobile and code", reset: "Choose a new code" }[mode];
-  $("go").textContent = { signin: "Sign in", create: "Create account", link: "Save", reset: "Save new code" }[mode];
-  $("mobileRow").hidden = mode === "reset" || (mode === "signin" && !!known);
-  $("knownRow").hidden = !(mode === "signin" && known);
-  $("known").textContent = "+91 " + known;
-  $("emailRow").hidden = !making;
+  const making = mode === "create" || mode === "link", keypad = mode === "pin";
+  $("loginTitle").textContent = { pin: "Enter your code", signin: "Welcome", create: "Create account", link: "Set your mobile and code", reset: "Choose a new code" }[mode];
+  $("loginSub").textContent = { pin: masked(stored()), signin: "Needed only once", create: "Mobile is for your profile only", link: "Mobile is for your profile only", reset: "Use 6 digits" }[mode];
+  $("go").textContent = { pin: "", signin: "Sign in", create: "Create account", link: "Save", reset: "Save new code" }[mode];
+  $("pinView").hidden = !keypad;
+  $("formView").hidden = keypad;
+  $("emailRow").hidden = mode === "reset";
+  $("mobileRow").hidden = !making;
+  $("againRow").hidden = mode === "signin";
+  $("codeLabel").textContent = mode === "signin" ? "6-digit code" : "Create 6-digit code";
+  $("toCreate").hidden = mode !== "signin" && mode !== "create";
+  $("toCreate").textContent = mode === "create" ? "Already registered? Sign in" : "New here? Create account";
+  $("forgot").hidden = mode !== "signin" && !keypad;
+  $("otherUser").hidden = !keypad;
+  $("oldGoogle").hidden = mode !== "signin";
+  $("closeLogin").hidden = mode !== "link";
   $("email").value = mode === "link" ? auth.currentUser?.email || "" : "";
   $("email").readOnly = mode === "link";
-  $("againRow").hidden = mode === "signin";
-  $("links").hidden = mode === "link" || mode === "reset";
-  $("toCreate").textContent = mode === "create" ? "Sign in instead" : "Create account";
-  $("code").value = $("again").value = "";
+  $("code").value = $("again").value = $("mobile").value = "";
+  typePin("");
   note("");
   if (!$("login").open) $("login").showModal();
 }
-const mobileTyped = () => ($("mobileRow").hidden ? stored() : $("mobile").value.replace(/\D/g, "").slice(-10));
+function typePin(value) {
+  pin = value;
+  [...$("dots").children].forEach((dot, i) => dot.classList.toggle("on", i < pin.length));
+}
+async function enter(email, code) {
+  await signInWithEmailAndPassword(auth, email, code);
+  remember(email);
+  $("login").close();
+}
+async function press(key) {
+  if (busy) return;
+  if (key === "Del") return typePin(pin.slice(0, -1));
+  if (pin.length >= 6) return;
+  typePin(pin + key);
+  note("");
+  if (pin.length < 6) return;
+  busy = true;
+  note("Please wait...");
+  try { await enter(stored(), pin); } catch (e) { typePin(""); fail(e); }
+  busy = false;
+}
+$("pad").replaceChildren(...["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "Del"].map(key => {
+  if (!key) return el("span");
+  const b = el("button", key);
+  b.type = "button";
+  b.onclick = () => press(key);
+  return b;
+}));
+addEventListener("keydown", e => {
+  if (!$("login").open) return;
+  if (mode === "pin" && (/^\d$/.test(e.key) || e.key === "Backspace")) press(e.key === "Backspace" ? "Del" : e.key);
+  else if (mode !== "pin" && e.key === "Enter" && e.target.tagName === "INPUT") $("go").click();
+});
+// The app cannot be used without signing in, so the screen stays
+$("login").oncancel = e => e.preventDefault();
+$("login").onclose = () => { if (!auth.currentUser) openLogin(); };
 const emailFor = async mobile => (await get(rootRef(db, "logins/" + mobile))).val();
 async function saveProfile(user, mobile) {
   await set(rootRef(db, "logins/" + mobile), user.email);
   await set(rootRef(db, "profiles/" + user.uid), { mobile, email: user.email, created: Date.now(), lastLogin: Date.now() });
-  remember(mobile);
+  remember(user.email);
 }
 $("go").onclick = async () => {
-  const mobile = mobileTyped(), pin = $("code").value;
-  if (!/^\d{6}$/.test(pin)) return note("The code must be 6 digits.");
-  if (mode !== "signin" && pin !== $("again").value) return note("The two codes do not match.");
-  if (mode !== "reset" && !/^\d{10}$/.test(mobile)) return note("Enter a 10-digit mobile number.");
+  const email = $("email").value.trim(), code = $("code").value, mobile = $("mobile").value.replace(/\D/g, "").slice(-10);
+  const making = mode === "create" || mode === "link";
+  if (mode !== "reset" && !/^\S+@\S+\.\S+$/.test(email)) return note("Enter your email address.");
+  if (making && !/^\d{10}$/.test(mobile)) return note("Enter a 10-digit mobile number.");
+  if (!/^\d{6}$/.test(code)) return note("The code must be 6 digits.");
+  if (mode !== "signin" && code !== $("again").value) return note("The two codes do not match.");
+  if (mode !== "signin" && (code === "123456" || /^(\d)\1{5}$/.test(code))) return note("Choose a code that is harder to guess.");
   $("go").disabled = true;
   note("Please wait...");
   try {
     if (mode === "reset") {
-      await confirmPasswordReset(auth, resetCode, pin);
+      await confirmPasswordReset(auth, resetCode, code);
       resetCode = null;
       history.replaceState(null, "", location.pathname);
       openLogin();
       note("Code changed. Sign in with it.");
     } else if (mode === "signin") {
-      const email = await emailFor(mobile);
-      if (!email) note("No account for this number.");
-      else {
-        await signInWithEmailAndPassword(auth, email, pin);
-        remember(mobile);
-        $("login").close();
-      }
+      await enter(email, code);
     } else {
       if (await emailFor(mobile)) throw new Error("That mobile number is already registered.");
-      if (pin === "123456" || /^(\d)\1{5}$/.test(pin)) throw new Error("Choose a code that is harder to guess.");
       creating = true;
       const user = mode === "link"
-        ? (await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, pin))).user
-        : (await createUserWithEmailAndPassword(auth, $("email").value.trim(), pin)).user;
+        ? (await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, code))).user
+        : (await createUserWithEmailAndPassword(auth, email, code)).user;
       await saveProfile(user, mobile);
+      mode = "signin";
       $("login").close();
     }
   } catch (e) { fail(e); }
@@ -1283,26 +1438,25 @@ async function sendReset(email) {
   await sendPasswordResetEmail(auth, email);
 }
 $("forgot").onclick = async () => {
-  const mobile = mobileTyped();
-  if (!/^\d{10}$/.test(mobile)) return note("Enter your mobile number first.");
+  const email = mode === "pin" ? stored() : $("email").value.trim();
+  if (!email) return note("Enter your email first.");
   try {
-    const email = await emailFor(mobile);
-    if (email) await sendReset(email);
-    note("If the number is registered, a link to set a new code has been emailed. Check Spam too.");
+    await sendReset(email);
+    note("If this email is registered, a link to set a new code has been sent. Use 6 digits. Check Spam too.");
   } catch (e) { fail(e); }
 };
 $("toCreate").onclick = () => openLogin(mode === "create" ? "signin" : "create");
-$("otherUser").onclick = () => { remember(""); openLogin(); };
+$("otherUser").onclick = () => { remember(""); openLogin("signin"); };
 $("oldGoogle").onclick = async () => {
   try {
     const { user } = await signInWithPopup(auth, new GoogleAuthProvider());
     if (user.uid !== OWNER) {
       await signOut(auth);
       note("No earlier data for that Google account. Create an account instead.");
-    }
+    } else if (mode !== "link") $("login").close();
   } catch (e) { fail(e); }
 };
-$("closeLogin").onclick = () => $("login").close();
+$("closeLogin").onclick = () => { mode = "signin"; $("login").close(); };
 // Runs after any sign-in: stops locked users and records the visit
 async function welcome(user) {
   try {
@@ -1341,13 +1495,15 @@ $("adminButton").onclick = async () => {
 };
 $("auth").onclick = () => auth.currentUser ? signOut(auth) : openLogin();
 
-if (resetCode) verifyPasswordResetCode(auth, resetCode).then(() => openLogin("reset"), e => { openLogin(); fail(e); });
+if (resetCode) verifyPasswordResetCode(auth, resetCode).then(() => openLogin("reset"), e => { resetCode = null; openLogin(); fail(e); });
 
 onAuthStateChanged(auth, user => {
   stops.forEach(stop => stop());
   stops = [];
   $("entry").close();
   open = null;
+  $("search").value = "";
+  $("noteDialog").close();
   inbox = []; inboxPaths = {}; past = {}; pending = null; saved = {}; picked = ""; day = 0; editing = -1;
   render();
   $("editor").replaceChildren();
@@ -1366,7 +1522,13 @@ onAuthStateChanged(auth, user => {
   }).catch(() => $("status").textContent = "Publish the new database rules.");
   $("auth").textContent = user ? "Sign out" : "Sign in";
   $("status").textContent = user ? "" : "Sign in to see your money.";
-  if (!user) return;
+  if (!user) {
+    if (!$("login").open || mode === "link") openLogin();
+    return;
+  }
+  if (user.email) remember(user.email);
+  // A session that is already open needs no code
+  if (!creating && !resetCode && mode !== "link" && $("login").open) $("login").close();
   const denied = () => $("status").textContent = "Access denied. Check the database rules.";
   stops = [
     onValue(ref(db, "history"), snap => { past = snap.val() || {}; render(); }, () => $("status").textContent = "Publish the new rules to use Excel import."),
