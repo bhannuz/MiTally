@@ -287,6 +287,8 @@ dialog .sec input,dialog .sec select{font-size:16px}
 #paidBox>summary{list-style:none;display:flex;justify-content:space-between;padding:12px 4px}
 #paidBox>summary::after{content:"\203A"}
 #paidBox[open]>summary::after{content:"\2304"}
+#yearPick{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;color:#14123a}
+.subRow{display:flex;justify-content:space-between;gap:8px;width:100%;background:var(--bg);margin-bottom:4px;padding:6px 10px;font-size:13px;text-align:left}
 </style>
 </head>
 <body>
@@ -303,10 +305,6 @@ dialog .sec input,dialog .sec select{font-size:16px}
     <button data-tab="analytics" aria-pressed="false">Statistics</button>
   </nav>
   <div id="bar">
-    <div id="range" class="seg" role="group" aria-label="Show">
-      <button data-range="today" aria-pressed="true">Today</button>
-      <button data-range="week" aria-pressed="false">7 days</button>
-    </div>
     <button id="add" hidden>+ Add</button>
   </div>
   <label id="monthBox" hidden>Month <input type="month" id="month"></label>
@@ -322,7 +320,7 @@ dialog .sec input,dialog .sec select{font-size:16px}
     <div id="view" class="seg" role="group" aria-label="Period">
       <button data-view="day">Day</button><button data-view="month">Month</button><button data-view="year">Year</button>
     </div>
-    <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"></label><button id="next" aria-label="Next">&#8250;</button></div>
+    <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option></select></div>
     <div id="total"><span id="youLabel"></span><b id="spent"></b><p id="compare"></p></div>
     <div id="months"></div>
@@ -384,7 +382,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const COLORS = ["#a3e635", "#fb923c", "#38bdf8", "#c084fc", "#facc15", "#f87171", "#2dd4bf", "#94a3b8"];
-let open = null, showAll = false, view = "day", past = {}, pending = null, inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "today", day = 0, editing = -1, draft, stops = [];
+let open = null, showAll = false, view = "day", past = {}, pending = null, inbox = [], inboxPaths = {}, openSub = null, form = {}, entries = [], senders = {}, paths = {}, saved = {}, picked = "", kind = "expense", range = "week", day = 0, editing = -1, draft, stops = [];
 
 const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const month = () => { const [y, m] = ($("month").value || monthKey(new Date())).split("-"); return new Date(y, m - 1, 1); };
@@ -647,18 +645,18 @@ const lines = items => [...items.slice(0, 50).map(message), ...(items.length > 5
 
 // Entries for one category or payment method, shown on the page itself
 function entryList(mine, part) {
-  const parts = [...new Set(mine.map(part))].filter(Boolean);
-  if (!parts.includes(open.filter)) open.filter = "";
-  const chips = el("div", "", "chips"), ul = el("ul");
-  if (parts.length > 1) chips.append(...["", ...parts].map(x => {
-    const chip = el("button", x || "All");
-    chip.setAttribute("aria-pressed", x === open.filter);
-    chip.onclick = () => { open.filter = x; render(); };
-    return chip;
-  }));
-  ul.append(...lines(open.filter ? mine.filter(t => part(t) === open.filter) : mine));
+  const totals = Object.entries(group(mine, t => part(t) || "Other")).sort((a, b) => b[1] - a[1]);
+  const list = items => { const ul = el("ul"); ul.append(...lines(items)); return ul; };
   const box = el("div", "", "open");
-  box.append(chips, ul);
+  // With nothing to split by, the entries show straight away
+  if (totals.length === 1 && totals[0][0] === "Other") { box.append(list(mine)); return box; }
+  box.append(...totals.flatMap(([name, value]) => {
+    const shown = open.filter === name, row = el("button", "", "subRow");
+    row.append(el("span", (shown ? "\u25BE " : "\u25B8 ") + name), el("b", money(value)));
+    row.setAttribute("aria-expanded", shown);
+    row.onclick = () => { open.filter = shown ? "" : name; render(); };
+    return shown ? [row, list(mine.filter(t => (part(t) || "Other") === name))] : [row];
+  }));
   return box;
 }
 const toggle = (type, name) => { open = open?.type === type && open.name === name ? null : { type, name, filter: "" }; render(); };
@@ -701,6 +699,12 @@ function renderAnalytics() {
   jump.hidden = view === "year";
   jump.type = view === "month" ? "month" : "date";
   jump.value = view === "month" ? monthKey(now) : monthKey(date) + "-" + String(date.getDate()).padStart(2, "0");
+  const pick = $("yearPick");
+  pick.hidden = view !== "year";
+  const first = entries.length ? new Date(pushTime(entries[0][0])).getFullYear() : today.getFullYear();
+  pick.replaceChildren(...Array.from({ length: today.getFullYear() - first + 1 }, (_, i) => el("option", String(today.getFullYear() - i))));
+  pick.value = String(y);
+  if (view === "year") $("period").textContent = y + " \u25BE";
   $("kind").value = kind;
   $("youLabel").textContent = spending ? "You spent" : "You received";
   $("spent").textContent = money(total);
@@ -1099,6 +1103,12 @@ function setKind(value) {
   showAll = false;
 }
 $("kind").onchange = () => { setKind($("kind").value); open = null; render(); };
+$("yearPick").onchange = () => {
+  const y = Number($("yearPick").value), today = new Date();
+  setMonth(new Date(y, y === today.getFullYear() ? today.getMonth() : 0, 1));
+  open = null;
+  render();
+};
 $("jump").onchange = () => {
   const [y, m, d] = $("jump").value.split("-").map(Number);
   if (!y || new Date(y, m - 1, d || 1) > new Date()) return render();
