@@ -192,7 +192,6 @@ dialog.pop .seg{background:var(--bg)}
 #apps button[aria-expanded=true]{background:var(--ind)}
 .open{background:var(--card);border-radius:14px;padding:8px;margin:6px 0 10px}
 .catHead{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:10px;margin-top:8px}
-.catHead i{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-weight:700;color:var(--bg)}
 .catHead small{display:block}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .chips button{border-radius:14px;padding:3px 12px;font-size:13px}
@@ -217,7 +216,6 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
 .rule input{grid-column:1/3;background:var(--card);min-width:0}
 .rule select{grid-row:2;min-width:0;width:100%}
 .catHead{padding:6px 8px;margin-top:4px;font-size:13px}
-.catHead i{width:26px;height:26px}
 #kind{display:inline-flex;gap:2px;padding:3px;background:var(--bg);border-radius:20px}
 #kind button{background:none;border-radius:18px;padding:3px 16px;font-size:13px;color:var(--mute)}
 #kind button[aria-pressed=true]{background:var(--k);color:var(--bg);font-weight:700}
@@ -229,7 +227,6 @@ dialog .sec button,dialog .sec input,dialog .sec select{font-size:13px;padding:3
 #ring>div{position:relative}
 #ring #spent{font-size:clamp(18px,6vw,24px)}
 .catHead{grid-template-columns:10px minmax(0,1fr) auto auto;border-radius:18px;background:var(--bg)}
-.catHead i{width:10px;height:10px;border-radius:50%}
 .catHead>small{color:var(--mute)}
 li .meta{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0}
 li>span{grid-row:2}
@@ -283,8 +280,7 @@ dialog .sec input,dialog .sec select{font-size:16px}
 #months button{flex:1;min-width:0;background:none;padding:0;display:flex;flex-direction:column;justify-content:flex-end;font-size:11px}
 #months i{display:block;background:var(--ind);border-radius:4px}
 #months .on i{background:var(--lime)}
-#analytics .catHead{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:center;background:none;padding:6px 0;margin:0;border-radius:8px;font-size:14px}
-#analytics .catHead i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--bg)}
+#analytics .catHead{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;background:none;padding:6px 0;margin:0;border-radius:8px;font-size:14px}
 .catHead .line{display:flex;justify-content:space-between;gap:8px}
 .catHead .track{display:block;height:5px;margin:3px 0}
 .catHead small{display:inline;color:var(--mute)}
@@ -730,16 +726,16 @@ function renderAnalytics() {
 
   const groups = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
   $("cats").replaceChildren(...groups.flatMap(([n, v]) => {
-    const [, color, path] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
-    const head = el("button", "", "catHead"), icon = el("i"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
-    icon.style.background = color;
-    icon.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
-    top.append(el("span", n), el("b", money(v)));
+    const [, color] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
+    const head = el("button", "", "catHead"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
+    const amount = el("b", money(v));
+    amount.style.color = color;
+    top.append(el("span", n), amount);
     fill.firstChild.style.background = color;
     body.append(top, fill, el("small", `${Math.round(v / total * 100)}%`));
     const limit = view === "month" && spending && Number(catList().find(c => c.n === n)?.b) || 0;
     if (limit) body.append(el("small", ` of total · budget ${money(limit)}`));
-    head.append(icon, body);
+    head.append(body);
     head.setAttribute("aria-expanded", expanded);
     head.onclick = () => toggle("cat", n);
     return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).reverse(), t => spending ? subOf(t) || "Other" : "")] : [head];
