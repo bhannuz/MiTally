@@ -315,12 +315,21 @@ dialog .sec input,dialog .sec select{font-size:16px}
 .noteButton{grid-column:1/-1;justify-self:start;background:none;padding:2px 0;font-size:12px;color:var(--lime);text-align:left;overflow-wrap:anywhere}
 li .noteButton{grid-row:auto}
 #noteText{width:100%;box-sizing:border-box;font-size:16px}
-#search{width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px 14px;border:0;border-radius:14px;background:var(--card);color:var(--ink);font-size:16px}
-#tags{display:flex;flex-wrap:wrap;gap:6px}
-#tags button{font-size:12px;padding:4px 10px;border-radius:14px}
-#tags button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
 #foundList{list-style:none;margin:0;padding:0}
 #foundList li{background:var(--card)}
+#entry [hidden]{display:none!important}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
+#entry .pair label{margin-bottom:10px}
+#entry .pair input,#entry .pair select,#entry .pair .pick{height:40px;min-width:0;width:100%;box-sizing:border-box}
+#entry .pair .pick{text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+li .who span{flex:0 1 auto}
+li .noteButton{padding:0}
+#searchRow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#searchRow #view{flex:1;margin:0}
+#searchRow [hidden]{display:none}
+#search{flex:1;min-width:0;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--card);color:var(--ink);font-size:16px}
+#searchToggle{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:auto;padding:0;border-radius:50%}
 </style>
 </head>
 <body>
@@ -350,13 +359,15 @@ li .noteButton{grid-row:auto}
   </section>
 
   <section id="analytics" hidden>
-    <input id="search" type="search" placeholder="Search a word or #tag" aria-label="Search entries">
-    <div id="tags"></div>
-    <div id="results" hidden><p id="found" role="status"></p><ul id="foundList"></ul></div>
-    <div id="stats">
+    <div id="searchRow">
     <div id="view" class="seg" role="group" aria-label="Period">
       <button data-view="day">Day</button><button data-view="month">Month</button><button data-view="year">Year</button>
     </div>
+    <input id="search" type="search" placeholder="Search" aria-label="Search entries" hidden>
+    <button id="searchToggle" aria-label="Search" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+    </div>
+    <div id="results" hidden><p id="found" role="status"></p><ul id="foundList"></ul></div>
+    <div id="stats">
     <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option></select></div>
     <div id="total"><span id="youLabel"></span><b id="spent"></b><p id="compare"></p></div>
@@ -419,7 +430,7 @@ li .noteButton{grid-row:auto}
 
 <dialog id="noteDialog" class="pop" aria-labelledby="noteTitle">
   <h2 id="noteTitle">Note</h2>
-  <input id="noteText" maxlength="120" placeholder="e.g. Team lunch #office" aria-label="Note">
+  <input id="noteText" maxlength="120" placeholder="e.g. Team lunch" aria-label="Note">
   <p><button id="noteSave">Save</button> <button id="noteCancel">Cancel</button></p>
 </dialog>
 
@@ -428,12 +439,14 @@ li .noteButton{grid-row:auto}
   <div id="entryType" class="seg" role="group" aria-label="Type">
     <button type="button" data-type="expense">Expense</button><button type="button" data-type="income">Income</button><button type="button" data-type="invest">Investment</button>
   </div>
-  <label>Amount ₹<input id="amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+  <div class="pair">
+    <label>Amount ₹<input id="amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label>Date<input id="date" type="date"></label>
+  </div>
   <label id="nameRow">From<input id="name" maxlength="40"></label>
-  <label>Note<input id="memo" maxlength="120" placeholder="e.g. Team lunch #office"></label>
-  <label>Date<input id="date" type="date"></label>
-  <div id="expenseOnly">
-    <div id="categoryLabel">Category</div><div id="categoryBox"></div>
+  <label>Note<input id="memo" maxlength="120" placeholder="e.g. Team lunch"></label>
+  <div id="expenseOnly" class="pair">
+    <div><div id="categoryLabel">Category</div><div id="categoryBox"></div></div>
     <label>Paid using<select id="paid"></select></label>
   </div>
   <p id="entryError" role="alert"></p>
@@ -649,16 +662,14 @@ function message(t) {
   const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
   if (info) {
     const p = parties(t.text, info.type, bankName(t));
-    head.append(el("b", money(info.amount)), el("div", "From: " + p.from));
+    const written = noteOf(t), who = el("div", "", "who"), edit = el("button", written ? "Note: " + written : "+ Note", "noteButton");
+    edit.onclick = () => openNote(t);
+    who.append(el("span", "From: " + p.from), edit);
+    head.append(el("b", money(info.amount)), who);
   }
   const meta = el("div", "", "meta");
   meta.append(el("span", sources(t), "from"), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
   li.append(meta, head);
-  if (info) {
-    const written = noteOf(t), edit = el("button", written ? "Note: " + written : "+ Add note", "noteButton");
-    edit.onclick = () => openNote(t);
-    li.append(edit);
-  }
   if (!parseMessage(t.text)) {
     const del = el("button", "Delete");
     let sure = false;
@@ -786,7 +797,6 @@ function dayInView() {
   return monthKey(d) === monthKey(today) ? today.getDate() : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
 
-const TAG = /#[\p{L}\p{N}_-]+/gu;
 // Searches every entry, whatever the period: notes, names, categories and the message itself
 function renderSearch() {
   const query = $("search").value.trim().toLowerCase(), terms = query.split(/\s+/).filter(Boolean);
@@ -794,21 +804,13 @@ function renderSearch() {
     const p = parseMessage(v.text);
     return p ? [{ id, text: v.text, date: new Date(pushTime(id)), ...p }] : [];
   });
-  const tags = [...new Set(all.flatMap(t => noteOf(t).toLowerCase().match(TAG) || []))].sort();
-  $("tags").replaceChildren(...tags.map(tag => {
-    const b = el("button", tag);
-    b.setAttribute("aria-pressed", terms.includes(tag));
-    b.onclick = () => { $("search").value = terms.includes(tag) ? "" : tag; renderSearch(); };
-    return b;
-  }));
   $("results").hidden = !terms.length;
   $("stats").hidden = !!terms.length;
   if (!terms.length) return $("foundList").replaceChildren();
   const hits = all.filter(t => {
-    const typed = manual(t.text), written = noteOf(t).toLowerCase(), marked = written.match(TAG) || [];
-    const words = [written, typed ? typed.name : t.text, payee(t.text), viaOf(t), bankName(t), ...(t.type === "expense" ? [categoryOf(t), subOf(t)] : [])].join(" ").toLowerCase();
-    // A #tag must match a whole tag; a word may match any part
-    return terms.every(term => term.startsWith("#") && term.length > 1 ? marked.includes(term) : words.includes(term));
+    const typed = manual(t.text);
+    const words = [noteOf(t), typed ? typed.name : t.text, payee(t.text), viaOf(t), bankName(t), ...(t.type === "expense" ? [categoryOf(t), subOf(t)] : [])].join(" ").toLowerCase();
+    return terms.every(term => words.includes(term));
   }).reverse();
   const totals = group(hits, t => t.type);
   $("found").textContent = hits.length
@@ -817,6 +819,17 @@ function renderSearch() {
   $("foundList").replaceChildren(...hits.slice(0, 50).map(message), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
 }
 $("search").oninput = renderSearch;
+function showSearch(open) {
+  $("search").hidden = !open;
+  $("view").hidden = open;
+  $("searchToggle").setAttribute("aria-expanded", open);
+  if (!open) $("search").value = "";
+  renderSearch();
+}
+$("searchToggle").onclick = () => {
+  showSearch($("search").hidden);
+  if (!$("search").hidden) $("search").focus();
+};
 
 function renderAnalytics() {
   const now = month(), y = now.getFullYear(), m = now.getMonth(), today = new Date();
@@ -1279,7 +1292,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
   day = 0;
-  $("search").value = "";
+  showSearch(false);
   setKind("expense");
   view = "day";
   day = -1;
@@ -1502,7 +1515,7 @@ onAuthStateChanged(auth, user => {
   stops = [];
   $("entry").close();
   open = null;
-  $("search").value = "";
+  showSearch(false);
   $("noteDialog").close();
   inbox = []; inboxPaths = {}; past = {}; pending = null; saved = {}; picked = ""; day = 0; editing = -1;
   render();
