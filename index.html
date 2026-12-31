@@ -729,7 +729,6 @@ function renderAnalytics() {
     const [, color] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
     const head = el("button", "", "catHead"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
     const amount = el("b", money(v));
-    amount.style.color = color;
     top.append(el("span", n), amount);
     fill.firstChild.style.background = color;
     body.append(top, fill, el("small", `${Math.round(v / total * 100)}%`));
