@@ -344,6 +344,33 @@ li .noteButton{padding:0}
 .tableWrap button{font-size:12px;padding:3px 10px}
 td.active{color:var(--lime)}
 td.locked{color:#f87171;font-weight:700}
+.noteButton{color:var(--ink)}
+#split{display:flex;gap:2px;width:100%;height:14px;margin:4px 0 14px;border-radius:7px;overflow:hidden}
+#split[hidden]{display:none}
+#split i{flex-basis:0;min-width:3px}
+#cats .catHead[data-cat],#editor .grid>.tile{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#cats .lifted,#editor .lifted{outline:2px solid var(--lime);transform:scale(1.02);cursor:grabbing}
+.sortReset{background:none;color:var(--lime);font-size:13px;padding:6px 0}
+body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:8px;max-width:520px;margin:0 auto;padding:6px 10px calc(6px + env(safe-area-inset-bottom,0px));background:var(--bg)}
+#dock[hidden]{display:none}
+#dock nav{flex:1;display:flex;gap:2px;margin:0;padding:2px;border:1px solid #8b87e8;border-radius:22px}
+#dock nav button{flex:1;max-width:none;display:flex;justify-content:center;align-items:center;gap:6px;height:34px;padding:0;border-radius:18px;background:none;color:var(--ink);font-size:13px}
+#dock nav button[aria-pressed=true]{background:#8b87e8;color:#14123a;font-weight:700}
+#add{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:0;padding:0;border-radius:50%;background:#fb923c;color:#14123a}
+#totals button.card{text-align:left;font:inherit;color:inherit;border:2px solid transparent;cursor:pointer}
+#totals button.card[aria-pressed=true]{border-color:var(--lime);background:var(--card)}
+.split{display:flex;gap:2px;height:10px;margin-bottom:6px;border-radius:5px;overflow:hidden}
+.split[hidden]{display:none}
+.split i{flex-basis:0;min-width:3px}
+.homeCat{display:block;width:100%;padding:6px 2px;background:none;border-radius:0;text-align:left}
+.homeCat .line{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.homeCat .line span{min-width:0;overflow-wrap:anywhere}
+.homeCat small{color:var(--mute)}
+.homeCat .track{display:block;height:4px;margin-top:3px}
+#homeTitle{margin-top:0}
+#list li{background:var(--card)}
+#list ul{margin:2px 0 8px;padding:0 0 0 8px;list-style:none;border-left:2px solid var(--ind)}
 </style>
 </head>
 <body>
@@ -356,19 +383,12 @@ td.locked{color:#f87171;font-weight:700}
 </header>
 <main>
   <p id="status" role="status">Sign in to see your money.</p>
-  <nav>
-    <button data-tab="home" aria-pressed="true">Home</button>
-    <button data-tab="analytics" aria-pressed="false">Statistics</button>
-  </nav>
-  <div id="bar">
-    <button id="add" hidden>+ Add</button>
-  </div>
   <label id="monthBox" hidden>Month <input type="month" id="month"></label>
 
   <section id="home">
     <div class="two">
       <div><h2 id="homeTitle">Today</h2><div id="totals"></div></div>
-      <div><h2>Messages</h2><div id="list"></div></div>
+      <div><h2 id="listTitle">Categories</h2><div id="split2" class="split"></div><div id="list"></div></div>
     </div>
   </section>
 
@@ -385,6 +405,7 @@ td.locked{color:#f87171;font-weight:700}
     <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option></select></div>
     <div id="total"><span id="youLabel"></span><b id="spent"></b><p id="compare"></p></div>
+    <div id="split" role="img"></div>
     <div id="months"></div>
     <div id="cats"></div>
     <details id="paidBox" class="sec"><summary>How you paid</summary><div id="apps"></div><div id="paidList"></div></details>
@@ -393,6 +414,13 @@ td.locked{color:#f87171;font-weight:700}
   </section>
 
 </main>
+<div id="dock" hidden>
+  <nav aria-label="Screens">
+    <button data-tab="home" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Home</button>
+    <button data-tab="analytics" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-8M12 20V5M19 20v-11"/></svg>Statistics</button>
+  </nav>
+  <button id="add" aria-label="Add transaction"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+</div>
 <dialog id="login" aria-labelledby="loginTitle">
   <div class="box">
     <p class="brand">MiTally</p>
@@ -435,6 +463,7 @@ td.locked{color:#f87171;font-weight:700}
   <details class="sec"><summary>Categories</summary><p id="note" role="alert"></p><div id="editor"></div></details>
   <details class="sec" id="methodsBox"><summary id="methodsTitle">Paid using</summary><div id="methods"></div></details>
   <details class="sec"><summary>Payee rules</summary><div id="rules"></div></details>
+  <details class="sec"><summary>Repeating entries</summary><div id="repeats"></div></details>
   <details class="sec"><summary>Paid using rules</summary><p><small>If a message contains the words, it is marked with that method.</small></p><div id="vrules"></div></details>
   <details class="sec"><summary>Import from Excel</summary>
     <input type="file" id="file" accept=".xlsx,.csv" aria-label="Excel or CSV file">
@@ -465,6 +494,7 @@ td.locked{color:#f87171;font-weight:700}
     <div><div id="categoryLabel">Category</div><div id="categoryBox"></div></div>
     <label>Paid using<select id="paid"></select></label>
   </div>
+  <label>Repeat<select id="every"><option value="">Does not repeat</option><option value="month">Every month</option><option value="year">Every year</option></select></label>
   <p id="entryError" role="alert"></p>
   <button id="saveEntry">Save</button> <button id="cancelEntry">Cancel</button>
 </dialog>
@@ -721,54 +751,73 @@ function message(t) {
   return li;
 }
 
+let homeType = "expense", homeOpen = null, otherOpen = false;
 function renderHome() {
-  $("add").hidden = !auth.currentUser || $("home").hidden;
+  $("dock").hidden = !auth.currentUser;
   const today = range === "today", now = new Date();
   const daysAgo = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
   const yesterday = daysAgo(1), from = daysAgo(today ? 0 : 6);
   $("monthBox").hidden = $("analytics").hidden;
-  $("bar").hidden = $("home").hidden;
   $("homeTitle").textContent = today ? "Today" : "Last 7 days";
   // Seven days can reach into the month before
   const recent = [new Date(now.getFullYear(), now.getMonth() - 1, 1), now].flatMap(m => monthList(entries, m));
   const all = { income: 0, expense: 0, invest: 0, ...group(recent.filter(t => t.date >= from), t => t.type) };
   $("totals").replaceChildren(...[["Expenses", all.expense, "#fb923c"], ["Income", all.income, "#a3e635"], ["Investments", all.invest, "#38bdf8"]].map(([n, v, color]) => {
-    const tile = el("div", "", "card");
+    const type = { Expenses: "expense", Income: "income", Investments: "invest" }[n];
+    const tile = el("button", "", "card");
     tile.style.setProperty("--c", color);
+    tile.setAttribute("aria-pressed", type === homeType);
+    tile.onclick = () => { homeType = type; homeOpen = null; render(); };
     tile.append(el("span", n), el("b", money(v)));
     return tile;
   }));
-  const state = new Map([...document.querySelectorAll("#list details")].map(d => [d.dataset.key, d.open]));
-  const fold = (key, label, children, initial) => {
-    const d = el("details");
-    d.dataset.key = key;
-    d.open = state.get(key) ?? initial;
-    const head = el("summary", label[0]);
-    if (label[1]) head.append(el("span", money(label[1]), "sum"));
-    d.append(head, ...children);
-    return d;
-  };
-  const subtotal = list => sum(list.map(t => ({ amount: parseMessage(t.text)?.amount || 0 })));
-  const groups = [
-    ["today", "Today", t => sameDay(t.date, now)],
-    ["yesterday", "Yesterday", t => sameDay(t.date, yesterday)],
-    ["earlier", "Earlier this week", t => t.date < yesterday && !sameDay(t.date, yesterday)]
-  ];
-  const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)) }))
+  const rows = entries.map(([id, v]) => ({ id, text: v.text, date: new Date(pushTime(id)), ...parseMessage(v.text) }))
     .filter(t => t.date >= daysAgo(6)).reverse();
-  $("list").replaceChildren(...[["expense", "Expenses"], ["income", "Income"], ["invest", "Investments"], ["other", "Not counted"]].flatMap(([type, title]) => {
-    const items = rows.filter(t => (parseMessage(t.text)?.type || "other") === type);
-    if (!items.length) return [];
-    const inner = groups.flatMap(([key, label, match]) => {
-      const list = items.filter(match);
-      if (!list.length) return [];
-      const ul = el("ul");
-      ul.append(...list.map(message));
-      return [fold(type + "-" + key, [`${label} (${list.length})`, subtotal(list)], [ul], key === "today")];
-    });
-    return [fold(type, [`${title} (${items.length})`, subtotal(items)], inner, type === "income" || type === "expense")];
+  const items = rows.filter(t => t.type === homeType);
+  // Spending by category, income by sender, investments by what they were put in
+  const nameOf = t => homeType === "expense" ? categoryOf(t) : homeType === "income" ? parties(t.text, "income", bankName(t)).from
+    : noteOf(t) || payee(t.text) || "Investment";
+  // Repeats of one payment are counted once, as in the cards above
+  const counted = new Set(recent.map(t => t.id));
+  const amounts = group(items.filter(t => counted.has(t.id)), nameOf), total = sum(Object.values(amounts).map(amount => ({ amount })));
+  const custom = homeType === "expense" && saved._ordered, place = n => { const i = names().indexOf(n); return i < 0 ? 999 : i; };
+  const groups = Object.entries(group(items, nameOf)).map(([n]) => [n, amounts[n] || 0])
+    .sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
+  const color = (n, i) => homeType === "expense" ? iconFor(n)[1] : COLORS[i % COLORS.length];
+  $("listTitle").textContent = { expense: "Categories", income: "Received from", invest: "Invested in" }[homeType];
+  $("split2").hidden = !total;
+  $("split2").replaceChildren(...groups.map(([n, v], i) => {
+    const part = el("i");
+    part.style.flexGrow = v / (total || 1);
+    part.style.background = color(n, i);
+    return part;
   }));
-  if (!rows.length) $("list").append(el("p", "No messages in the last 7 days."));
+  $("list").replaceChildren(...groups.flatMap(([n, v], i) => {
+    const mine = items.filter(t => nameOf(t) === n), expanded = homeOpen === n;
+    const head = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(total ? v / total : 0);
+    const label = el("span", (expanded ? "▾ " : "▸ ") + n + " ");
+    label.append(el("small", String(mine.length)));
+    top.append(label, el("b", money(v)));
+    fill.firstChild.style.background = color(n, i);
+    head.append(top, fill);
+    head.setAttribute("aria-expanded", expanded);
+    head.onclick = () => { homeOpen = expanded ? null : n; render(); };
+    if (!expanded) return [head];
+    const ul = el("ul");
+    ul.append(...mine.map(message));
+    return [head, ul];
+  }));
+  if (!items.length) $("list").append(el("p", "Nothing here in the last 7 days."));
+  // Messages that are not payments stay reachable, folded away
+  const other = rows.filter(t => !t.type);
+  if (other.length) {
+    const box = el("details"), ul = el("ul");
+    box.open = otherOpen;
+    box.ontoggle = () => otherOpen = box.open;
+    ul.append(...other.map(message));
+    box.append(el("summary", `Not counted (${other.length})`), ul);
+    $("list").append(box);
+  }
 }
 
 // Entries of the chosen type for all twelve months of a year
@@ -900,7 +949,18 @@ function renderAnalytics() {
     return column;
   }));
 
-  const groups = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
+  // Your own order once you have moved a category, otherwise largest first
+  const custom = spending && saved._ordered, place = n => { const i = names().indexOf(n); return i < 0 ? 999 : i; };
+  const byAmount = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
+  const groups = custom ? [...byAmount].sort((a, b) => place(a[0]) - place(b[0])) : byAmount;
+  $("split").hidden = !total;
+  $("split").setAttribute("aria-label", groups.map(([n, v]) => `${n} ${Math.round(v / total * 100)}%`).join(", "));
+  $("split").replaceChildren(...groups.map(([n, v]) => {
+    const part = el("i");
+    part.style.flexGrow = v / total;
+    part.style.background = iconFor(n)[1];
+    return part;
+  }));
   $("cats").replaceChildren(...groups.flatMap(([n, v]) => {
     const [, color] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
     const head = el("button", "", "catHead"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
@@ -913,8 +973,14 @@ function renderAnalytics() {
     head.append(body);
     head.setAttribute("aria-expanded", expanded);
     head.onclick = () => toggle("cat", n);
+    if (spending) head.dataset.cat = n;
     return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).reverse(), t => spending ? subOf(t) || "Other" : "")] : [head];
   }));
+  if (custom && groups.length > 1) {
+    const reset = el("button", "Sort by amount", "sortReset");
+    reset.onclick = () => save("_ordered", null);
+    $("cats").append(reset);
+  }
   if (!list.length) $("cats").append(el("p", "Nothing recorded for this period."));
 
   const methods = Object.entries(group(list, t => viaOf(t) || "Not known")).sort((a, b) => b[1] - a[1]);
@@ -1035,11 +1101,82 @@ function renderRules() {
   $("rules").replaceChildren(...keys.map(line), line(""));
 }
 
+// Hold an item for a moment, then slide it to a new place
+let dragging = null, waiting = false;
+function holdToMove(box, selector, done) {
+  let timer, start, moved = false;
+  const items = () => [...box.querySelectorAll(selector)];
+  const stop = () => {
+    clearTimeout(timer);
+    // Each list finishes only its own drag
+    if (!dragging || !box.contains(dragging)) return;
+    const order = items().map(i => i.dataset.cat);
+    dragging.classList.remove("lifted");
+    dragging = null;
+    if (moved) done(order);
+    if (waiting || !moved) { waiting = false; render(); renderEditor(); }
+    // The click that follows letting go is not a tap
+    setTimeout(() => moved = false, 50);
+  };
+  box.addEventListener("pointerdown", e => {
+    const item = e.target.closest(selector);
+    if (!item || (e.target.closest("button, input, select") || item) !== item || e.button > 0) return;
+    start = e;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      dragging = item;
+      item.classList.add("lifted");
+      box.querySelectorAll(".related, .entries").forEach(x => x.remove());
+      for (const other of [...box.children]) if (box.id === "cats" && !other.matches(selector)) other.hidden = true;
+      navigator.vibrate?.(30);
+    }, 400);
+  });
+  addEventListener("pointermove", e => {
+    if (!dragging) {
+      if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 8) clearTimeout(timer);
+      return;
+    }
+    if (!box.contains(dragging)) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(selector);
+    if (over && over !== dragging && box.contains(over)) {
+      const list = items();
+      over[list.indexOf(over) > list.indexOf(dragging) ? "after" : "before"](dragging);
+      moved = true;
+    }
+    const scroller = box.closest("dialog") || window;
+    if (e.clientY < 70) scroller.scrollBy(0, -12);
+    else if (e.clientY > innerHeight - 70) scroller.scrollBy(0, 12);
+  });
+  addEventListener("pointerup", stop);
+  addEventListener("pointercancel", stop);
+  box.addEventListener("touchmove", e => { if (dragging) e.preventDefault(); }, { passive: false });
+  box.addEventListener("contextmenu", e => { if (e.target.closest(selector)) e.preventDefault(); });
+  box.addEventListener("click", e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+// Moved names take each other's places; categories not on screen stay where they are
+function saveOrder(shown, mine) {
+  const list = catList(), queue = shown.filter(n => list.some(c => c.n === n));
+  const next = list.map(c => queue.includes(c.n) ? null : c);
+  let i = 0;
+  const merged = next.map(c => {
+    if (c) return c;
+    const name = queue[i++];
+    return list.find(x => x.n === name);
+  });
+  editing = -1;
+  save("_list", merged);
+  if (mine) save("_ordered", true);
+}
+holdToMove($("cats"), ".catHead[data-cat]", order => kind === "expense" && saveOrder(order, true));
+holdToMove($("editor"), ".grid > .tile", order => saveOrder(order, false));
+
 function renderEditor() {
+  if (dragging) { waiting = true; return; }
   const list = catList();
   const grid = el("div", "", "grid");
   grid.append(...list.map((c, i) => {
     const tile = el("div", "", "tile"), name = el("span", c.n), actions = el("span");
+    tile.dataset.cat = c.n;
     const dot = el("i", "", "dot");
     dot.style.background = COLORS[i % COLORS.length];
     name.prepend(dot);
@@ -1063,7 +1200,7 @@ function renderEditor() {
   }));
   const add = el("button", "+ Add category");
   add.onclick = () => { editing = list.length; draft = { n: "", k: "" }; renderEditor(); };
-  $("editor").replaceChildren(grid, el("p"), add);
+  $("editor").replaceChildren(el("small", "Hold a category, then slide it to move it."), grid, el("p"), add);
   if (editing < 0) return;
 
   const form = el("div", "", "tile");
@@ -1092,6 +1229,7 @@ function renderEditor() {
     next._psub = move(saved._psub, key => saved[key] === before);
     next._sub = move(saved._sub, id => entries.some(([e, v]) => e === id && categoryOf({ id, text: v.text }) === before));
     for (const m of Object.values(next._manual)) if (m.c === name && renamed.has(m.s)) m.s = renamed.get(m.s);
+    next._repeat = Object.fromEntries(Object.entries(saved._repeat || {}).map(([id, r]) => [id, r.c !== before ? r : { ...r, c: name, s: renamed.get(r.s) || r.s }]));
     // Imported history follows a renamed category or sub category
     const moved = {};
     for (const [id, m] of Object.entries(past)) {
@@ -1112,15 +1250,17 @@ function renderEditor() {
 
 // SMS messages and typed-in entries are shown as one list
 function render() {
+  if (dragging) { waiting = true; return; }
   const typed = Object.entries(saved._manual || {});
   paths = { ...inboxPaths, ...Object.fromEntries(typed.map(([id]) => [id, "categories/_manual/" + id])) };
   const old = Object.entries(past);
   for (const [id] of old) paths[id] = "history/" + id;
   entries = [...inbox, ...[...typed, ...old].map(([id, m]) => [id, { text: "manual:" + JSON.stringify(m) }])].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  entries = withoutPaidRepeats(entries);
   const copies = repeats(entries);
   for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
   entries = entries.filter(e => !copies.has(e[0]));
-  renderHome(); renderAnalytics(); renderSearch(); renderRules(); renderViaRules();
+  renderHome(); renderAnalytics(); renderSearch(); renderRules(); renderViaRules(); renderRepeats();
   $("undoImport").hidden = !old.length;
 }
 
@@ -1212,6 +1352,55 @@ function idFor(time) {
 }
 const dateValue = d => monthKey(d) + "-" + String(d.getDate()).padStart(2, "0");
 
+// The n-th date of a repeat. A 31st becomes the last day of a shorter month
+function dueDate(rule, n) {
+  const [y, m, d] = rule.start.split("-").map(Number);
+  const year = rule.every === "year" ? y + n : y, month = rule.every === "month" ? m - 1 + n : m - 1;
+  return new Date(year, month, Math.min(d, new Date(year, month + 1, 0).getDate()), 9);
+}
+// Adds whatever has fallen due. The ID depends only on the rule and date, so two devices cannot add it twice
+function runRepeats() {
+  const now = new Date(), changes = {};
+  for (const [rid, rule] of Object.entries(saved._repeat || {})) {
+    let n = rule.done ?? 0;
+    for (; dateValue(dueDate(rule, n)) <= dateValue(now) && n - (rule.done ?? 0) < 120; n++) {
+      const id = idFor(dueDate(rule, n).getTime()).slice(0, 8) + rid.slice(-12);
+      changes["_manual/" + id] = { type: rule.type, amount: rule.amount, name: rule.name, auto: rid, ...(rule.type === "expense" ? { c: rule.c, s: rule.s || "" } : {}) };
+      if (rule.via) changes["_via/" + id] = rule.via;
+      if (rule.note) changes["_note/" + id] = rule.note;
+    }
+    if (n !== (rule.done ?? 0)) changes[`_repeat/${rid}/done`] = n;
+  }
+  if (Object.keys(changes).length) update(ref(db, "categories"), changes).catch(failed);
+}
+// When the bank's own message arrives for an automatic payment, the message is kept and the automatic copy hidden
+function withoutPaidRepeats(list) {
+  const used = new Set();
+  const messages = inbox.map(([id, v]) => ({ id, time: pushTime(id), p: parseMessage(v.text) })).filter(m => m.p);
+  return list.filter(([id, v]) => {
+    const typed = manual(v.text);
+    if (!typed?.auto) return true;
+    const match = messages.find(m => !used.has(m.id) && m.p.type === typed.type && m.p.amount === typed.amount && Math.abs(m.time - pushTime(id)) <= 3 * 86400000);
+    if (match) used.add(match.id);
+    return !match;
+  });
+}
+function renderRepeats() {
+  const rules = Object.entries(saved._repeat || {});
+  $("repeats").replaceChildren(...rules.map(([rid, rule]) => {
+    const line = el("div", "", "rule"), stop = el("button", "Stop");
+    const next = dueDate(rule, rule.done ?? 0).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    line.append(el("span", `${rule.note || rule.name || rule.c || rule.type} · ${money(rule.amount)} every ${rule.every} · next ${next}`), stop);
+    let sure = false;
+    stop.onclick = () => {
+      if (!sure) { sure = true; stop.textContent = "Stop?"; return; }
+      save("_repeat/" + rid, null);
+    };
+    return line;
+  }));
+  if (!rules.length) $("repeats").append(el("small", "None yet. Tap + Add and choose Repeat."));
+}
+
 function renderForm() {
   document.querySelectorAll("#entryType button").forEach(o => o.setAttribute("aria-pressed", o.dataset.type === form.type));
   $("nameRow").hidden = form.type !== "income";
@@ -1223,6 +1412,7 @@ $("add").onclick = () => {
   for (const id of ["amount", "name", "memo"]) $(id).value = "";
   $("entryError").textContent = "";
   $("date").value = $("date").max = dateValue(new Date());
+  $("every").value = "";
   $("paid").replaceChildren(...methodNames().map(n => el("option", n)));
   $("paid").value = "Cash";
   renderForm();
@@ -1238,11 +1428,14 @@ $("memo").onchange = () => {
   renderForm();
 };
 $("entry").oninput = () => $("entryError").textContent = "";
+// A repeat may start on a later date
+$("every").onchange = () => { $("date").max = $("every").value ? "" : dateValue(new Date()); };
 $("cancelEntry").onclick = () => $("entry").close();
 $("saveEntry").onclick = () => {
   const amount = Number($("amount").value), date = $("date").value, now = new Date();
   if (!(amount > 0)) return $("entryError").textContent = "Enter an amount above 0.";
-  if (!date || date > dateValue(now)) return $("entryError").textContent = "Choose today or an earlier date.";
+  const every = $("every").value;
+  if (!date || (!every && date > dateValue(now))) return $("entryError").textContent = every ? "Choose a date." : "Choose today or an earlier date.";
   const [y, m, d] = date.split("-");
   const id = idFor(new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime());
   const memo = $("memo").value.trim();
@@ -1256,6 +1449,13 @@ $("saveEntry").onclick = () => {
   if (twin && form.confirmed !== signature) {
     form.confirmed = signature;
     return $("entryError").textContent = "This transaction is already there. Tap Save again to add it anyway.";
+  }
+  if (every) {
+    const note = form.type === "income" ? memo : "";
+    save("_repeat/" + idFor(Date.now()), { ...item, note, every, start: date, done: 0,
+      ...(form.type === "expense" ? { c: form.c, s: form.sub, via: $("paid").value } : {}) });
+    runRepeats();
+    return $("entry").close();
   }
   if (form.type === "expense") {
     item.c = form.c;
@@ -1309,7 +1509,7 @@ const step = n => {
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 // "Today" moves on if the app was left open overnight
-document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { runRepeats(); render(); } });
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b));
   for (const id of ["home", "analytics"]) $(id).hidden = id !== b.dataset.tab;
@@ -1584,7 +1784,7 @@ onAuthStateChanged(auth, user => {
   const denied = () => $("status").textContent = "Access denied. Check the database rules.";
   stops = [
     onValue(ref(db, "history"), snap => { past = snap.val() || {}; render(); }, () => $("status").textContent = "Publish the new rules to use Excel import."),
-    onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; renderEditor(); render(); renderMethods(); }, denied),
+    onValue(ref(db, "categories"), snap => { saved = snap.val() || {}; runRepeats(); renderEditor(); render(); renderMethods(); }, denied),
     onValue(ref(db, "inbox"), snap => {
       inboxPaths = {}; senders = {};
       inbox = Object.entries(snap.val() || {}).flatMap(([secret, group]) => Object.entries(group).map(e => (inboxPaths[e[0]] = `inbox/${secret}/${e[0]}`, e)))
