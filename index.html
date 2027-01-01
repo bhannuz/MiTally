@@ -371,6 +371,10 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 #homeTitle{margin-top:0}
 #list li{background:var(--card)}
 #list ul{margin:2px 0 8px;padding:0 0 0 8px;list-style:none;border-left:2px solid var(--ind)}
+#list details.day{margin:0 0 8px;padding:0 10px;border-radius:12px;background:var(--card)}
+#list details.day>summary{display:list-item;padding:9px 0;font-weight:700}
+#list details.day>summary b{float:right}
+#list details.day li{background:var(--bg)}
 </style>
 </head>
 <body>
@@ -388,7 +392,7 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
   <section id="home">
     <div class="two">
       <div><h2 id="homeTitle">Today</h2><div id="totals"></div></div>
-      <div><h2 id="listTitle">Categories</h2><div id="split2" class="split"></div><div id="list"></div></div>
+      <div><h2 id="listTitle">Categories</h2><div id="list"></div></div>
     </div>
   </section>
 
@@ -752,6 +756,7 @@ function message(t) {
 }
 
 let homeType = "expense", homeOpen = null, otherOpen = false;
+const openDays = new Map();
 function renderHome() {
   $("dock").hidden = !auth.currentUser;
   const today = range === "today", now = new Date();
@@ -777,35 +782,44 @@ function renderHome() {
   // Spending by category, income by sender, investments by what they were put in
   const nameOf = t => homeType === "expense" ? categoryOf(t) : homeType === "income" ? parties(t.text, "income", bankName(t)).from
     : noteOf(t) || payee(t.text) || "Investment";
-  // Repeats of one payment are counted once, as in the cards above
-  const counted = new Set(recent.map(t => t.id));
-  const amounts = group(items.filter(t => counted.has(t.id)), nameOf), total = sum(Object.values(amounts).map(amount => ({ amount })));
+  // Colours and order come from all seven days, so a category looks the same on every day
+  const week = Object.entries(group(items, nameOf)).sort((a, b) => b[1] - a[1]).map(g => g[0]);
   const custom = homeType === "expense" && saved._ordered, place = n => { const i = names().indexOf(n); return i < 0 ? 999 : i; };
-  const groups = Object.entries(group(items, nameOf)).map(([n]) => [n, amounts[n] || 0])
-    .sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
-  const color = (n, i) => homeType === "expense" ? iconFor(n)[1] : COLORS[i % COLORS.length];
-  $("listTitle").textContent = { expense: "Categories", income: "Received from", invest: "Invested in" }[homeType];
-  $("split2").hidden = !total;
-  $("split2").replaceChildren(...groups.map(([n, v], i) => {
-    const part = el("i");
-    part.style.flexGrow = v / (total || 1);
-    part.style.background = color(n, i);
-    return part;
-  }));
-  $("list").replaceChildren(...groups.flatMap(([n, v], i) => {
-    const mine = items.filter(t => nameOf(t) === n), expanded = homeOpen === n;
-    const head = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(total ? v / total : 0);
-    const label = el("span", (expanded ? "▾ " : "▸ ") + n + " ");
-    label.append(el("small", String(mine.length)));
-    top.append(label, el("b", money(v)));
-    fill.firstChild.style.background = color(n, i);
-    head.append(top, fill);
-    head.setAttribute("aria-expanded", expanded);
-    head.onclick = () => { homeOpen = expanded ? null : n; render(); };
-    if (!expanded) return [head];
-    const ul = el("ul");
-    ul.append(...mine.map(message));
-    return [head, ul];
+  const color = n => homeType === "expense" ? iconFor(n)[1] : COLORS[week.indexOf(n) % COLORS.length];
+  $("listTitle").textContent = { expense: "Expenses by day", income: "Income by day", invest: "Investments by day" }[homeType];
+  const days = [...new Set(items.map(t => t.date.toDateString()))];
+  $("list").replaceChildren(...days.map(key => {
+    const date = new Date(key), mine = items.filter(t => t.date.toDateString() === key);
+    const amounts = group(mine, nameOf), total = sum(mine);
+    const groups = Object.entries(amounts).sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
+    const day = el("details", "", "day"), head = el("summary", sameDay(date, now) ? "Today" : sameDay(date, yesterday) ? "Yesterday"
+      : date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
+    day.open = openDays.get(key) ?? sameDay(date, now);
+    day.ontoggle = () => openDays.set(key, day.open);
+    head.append(el("b", money(total)));
+    const split = el("div", "", "split");
+    split.append(...groups.map(([n, v]) => {
+      const part = el("i");
+      part.style.flexGrow = v / total;
+      part.style.background = color(n);
+      return part;
+    }));
+    day.append(head, split, ...groups.flatMap(([n, v]) => {
+      const list = mine.filter(t => nameOf(t) === n), id = key + "|" + n, expanded = homeOpen === id;
+      const button = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(v / total);
+      const label = el("span", (expanded ? "▾ " : "▸ ") + n + " ");
+      label.append(el("small", String(list.length)));
+      top.append(label, el("b", money(v)));
+      fill.firstChild.style.background = color(n);
+      button.append(top, fill);
+      button.setAttribute("aria-expanded", expanded);
+      button.onclick = () => { homeOpen = expanded ? null : id; render(); };
+      if (!expanded) return [button];
+      const ul = el("ul");
+      ul.append(...list.map(message));
+      return [button, ul];
+    }));
+    return day;
   }));
   if (!items.length) $("list").append(el("p", "Nothing here in the last 7 days."));
   // Messages that are not payments stay reachable, folded away
