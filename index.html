@@ -375,6 +375,8 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 #list details.day>summary{display:list-item;padding:9px 0;font-weight:700}
 #list details.day>summary b{float:right}
 #list details.day li{background:var(--bg)}
+#list details.day>.split,#list details.day>.homeCat{margin-left:18px;width:calc(100% - 18px)}
+#list details.day>ul{margin:2px 0 8px 32px;padding-left:10px;border-left:2px dashed #6366f1}
 </style>
 </head>
 <body>
@@ -755,8 +757,8 @@ function message(t) {
   return li;
 }
 
-let homeType = "expense", homeOpen = null, otherOpen = false;
-const openDays = new Map();
+let homeType = "expense", otherOpen = false;
+const openDays = new Map(), openCats = new Map();
 function renderHome() {
   $("dock").hidden = !auth.currentUser;
   const today = range === "today", now = new Date();
@@ -772,7 +774,7 @@ function renderHome() {
     const tile = el("button", "", "card");
     tile.style.setProperty("--c", color);
     tile.setAttribute("aria-pressed", type === homeType);
-    tile.onclick = () => { homeType = type; homeOpen = null; render(); };
+    tile.onclick = () => { homeType = type; render(); };
     tile.append(el("span", n), el("b", money(v)));
     return tile;
   }));
@@ -786,15 +788,20 @@ function renderHome() {
   const week = Object.entries(group(items, nameOf)).sort((a, b) => b[1] - a[1]).map(g => g[0]);
   const custom = homeType === "expense" && saved._ordered, place = n => { const i = names().indexOf(n); return i < 0 ? 999 : i; };
   const color = n => homeType === "expense" ? iconFor(n)[1] : COLORS[week.indexOf(n) % COLORS.length];
-  $("listTitle").textContent = { expense: "Expenses by day", income: "Income by day", invest: "Investments by day" }[homeType];
-  const days = [...new Set(items.map(t => t.date.toDateString()))];
-  $("list").replaceChildren(...days.map(key => {
-    const date = new Date(key), mine = items.filter(t => t.date.toDateString() === key);
+  $("listTitle").textContent = { expense: "Expenses", income: "Income", invest: "Investments" }[homeType];
+  const periods = [
+    ["today", "Today", t => sameDay(t.date, now)],
+    ["yesterday", "Yesterday", t => sameDay(t.date, yesterday)],
+    ["earlier", "Earlier this week", t => !sameDay(t.date, now) && !sameDay(t.date, yesterday)]
+  ];
+  $("list").replaceChildren(...periods.flatMap(([key, title, match]) => {
+    const mine = items.filter(match);
+    if (!mine.length) return [];
     const amounts = group(mine, nameOf), total = sum(mine);
     const groups = Object.entries(amounts).sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
-    const day = el("details", "", "day"), head = el("summary", sameDay(date, now) ? "Today" : sameDay(date, yesterday) ? "Yesterday"
-      : date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
-    day.open = openDays.get(key) ?? sameDay(date, now);
+    const day = el("details", "", "day"), head = el("summary", title);
+    // Today starts open all the way down to its entries
+    day.open = openDays.get(key) ?? key === "today";
     day.ontoggle = () => openDays.set(key, day.open);
     head.append(el("b", money(total)));
     const split = el("div", "", "split");
@@ -805,7 +812,7 @@ function renderHome() {
       return part;
     }));
     day.append(head, split, ...groups.flatMap(([n, v]) => {
-      const list = mine.filter(t => nameOf(t) === n), id = key + "|" + n, expanded = homeOpen === id;
+      const list = mine.filter(t => nameOf(t) === n), id = homeType + "|" + key + "|" + n, expanded = openCats.get(id) ?? key === "today";
       const button = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(v / total);
       const label = el("span", (expanded ? "▾ " : "▸ ") + n + " ");
       label.append(el("small", String(list.length)));
@@ -813,13 +820,13 @@ function renderHome() {
       fill.firstChild.style.background = color(n);
       button.append(top, fill);
       button.setAttribute("aria-expanded", expanded);
-      button.onclick = () => { homeOpen = expanded ? null : id; render(); };
+      button.onclick = () => { openCats.set(id, !expanded); render(); };
       if (!expanded) return [button];
       const ul = el("ul");
       ul.append(...list.map(message));
       return [button, ul];
     }));
-    return day;
+    return [day];
   }));
   if (!items.length) $("list").append(el("p", "Nothing here in the last 7 days."));
   // Messages that are not payments stay reachable, folded away
