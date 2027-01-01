@@ -330,6 +330,20 @@ li .noteButton{padding:0}
 #searchRow [hidden]{display:none}
 #search{flex:1;min-width:0;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--card);color:var(--ink);font-size:16px}
 #searchToggle{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:auto;padding:0;border-radius:50%}
+#admin{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;padding:16px clamp(10px,3vw,32px)}
+.adminHead{display:flex;justify-content:space-between;align-items:center}
+#adminStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+#adminStats div{background:var(--card);border-radius:12px;padding:8px 12px}
+#adminStats span{display:block;color:var(--mute);font-size:12px}
+#adminStats b{font-size:22px}
+#userSearch{width:100%;font-size:16px;background:var(--card)}
+.tableWrap{overflow-x:auto;background:var(--card);border-radius:12px}
+.tableWrap table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.tableWrap th,.tableWrap td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--ind)}
+.tableWrap th{color:var(--mute);font-weight:600}
+.tableWrap button{font-size:12px;padding:3px 10px}
+td.active{color:var(--lime)}
+td.locked{color:#f87171;font-weight:700}
 </style>
 </head>
 <body>
@@ -406,10 +420,12 @@ li .noteButton{padding:0}
   </div>
 </dialog>
 
-<dialog id="admin" class="pop" aria-labelledby="adminTitle">
-  <h2 id="adminTitle">Admin: users</h2>
-  <ul id="userList"></ul>
-  <p><button id="closeAdmin">Close</button></p>
+<dialog id="admin" aria-labelledby="adminTitle">
+  <div class="adminHead"><h2 id="adminTitle">Users</h2><button id="closeAdmin">Close</button></div>
+  <div id="adminStats"></div>
+  <input id="userSearch" type="search" placeholder="Search mobile or email" aria-label="Search users">
+  <p id="adminNote" role="status"></p>
+  <div class="tableWrap"><table><thead><tr><th>#</th><th>Mobile</th><th>Email</th><th>Joined</th><th>Last sign-in</th><th>Status</th><th>Actions</th></tr></thead><tbody id="userRows"></tbody></table></div>
 </dialog>
 
 <dialog id="drawer" aria-label="Profile">
@@ -474,6 +490,8 @@ const auth = getAuth(app), db = getDatabase(app);
 setPersistence(auth, browserSessionPersistence).catch(() => {});
 // The first owner keeps the data at the top of the database; everyone else gets their own branch
 const OWNER = "KNoO44aB0eV68bzucKlO8T2maxR2";
+// A separate admin login, created in the Firebase console. Its code is never written here.
+const ADMIN = "admin@mitally.app";
 let base = "";
 const ref = (database, path) => rootRef(database, base + path);
 const $ = id => document.getElementById(id);
@@ -826,6 +844,10 @@ function showSearch(open) {
   if (!open) $("search").value = "";
   renderSearch();
 }
+// pointerup also fires on iPhone for taps on plain text; a scroll does not trigger it
+document.addEventListener("pointerup", e => {
+  if (!$("search").hidden && !$("search").value.trim() && !e.target.closest("#search, #searchToggle")) showSearch(false);
+});
 $("searchToggle").onclick = () => {
   showSearch($("search").hidden);
   if (!$("search").hidden) $("search").focus();
@@ -1378,7 +1400,7 @@ function typePin(value) {
 }
 async function enter(email, code) {
   await signInWithEmailAndPassword(auth, email, code);
-  remember(email);
+  if (email !== ADMIN) remember(email);
   $("login").close();
 }
 async function press(key) {
@@ -1484,27 +1506,41 @@ async function welcome(user) {
   } catch { $("status").textContent = "Publish the new database rules."; }
 }
 $("closeAdmin").onclick = () => $("admin").close();
+let users = [], locks = {};
+const when = t => t ? new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "–";
+function drawUsers() {
+  const week = Date.now() - 7 * 864e5, query = $("userSearch").value.trim().toLowerCase();
+  $("adminStats").replaceChildren(...[["Total users", users.length], ["Active in 7 days", users.filter(u => u[1].lastLogin > week).length], ["Locked", users.filter(u => locks[u[0]]).length]].map(([label, value]) => {
+    const card = el("div");
+    card.append(el("span", label), el("b", String(value)));
+    return card;
+  }));
+  const shown = users.filter(([, p]) => (p.mobile + " " + p.email).toLowerCase().includes(query));
+  $("userRows").replaceChildren(...shown.map(([uid, p], i) => {
+    const tr = el("tr"), actions = el("td"), reset = el("button", "Reset link");
+    tr.append(...[i + 1, p.mobile, p.email, when(p.created), when(p.lastLogin)].map(v => el("td", String(v))),
+      el("td", locks[uid] ? "Locked" : "Active", locks[uid] ? "locked" : "active"), actions);
+    reset.onclick = () => sendReset(p.email).then(() => reset.textContent = "Sent", () => reset.textContent = "Not sent");
+    actions.append(reset);
+    if (uid !== OWNER) {
+      const lock = el("button", locks[uid] ? "Unlock" : "Lock");
+      lock.onclick = () => set(rootRef(db, "locks/" + uid), locks[uid] ? null : true)
+        .then(() => $("adminButton").onclick(), () => lock.textContent = "Failed");
+      actions.append(" ", lock);
+    }
+    return tr;
+  }));
+  $("adminNote").textContent = shown.length ? "" : "No users found.";
+}
+$("userSearch").oninput = drawUsers;
 $("adminButton").onclick = async () => {
-  $("userList").replaceChildren(el("li", "Loading..."));
   if (!$("admin").open) $("admin").showModal();
+  $("adminNote").textContent = "Loading...";
   try {
-    const all = Object.entries((await get(rootRef(db, "profiles"))).val() || {}).sort((a, b) => b[1].created - a[1].created);
-    const locks = (await get(rootRef(db, "locks"))).val() || {};
-    const when = t => t ? new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
-    $("adminTitle").textContent = `Admin: ${all.length} users`;
-    $("userList").replaceChildren(...all.map(([uid, p]) => {
-      const li = el("li", `${p.mobile}\n${p.email}\nJoined ${when(p.created)}\nLast sign-in ${when(p.lastLogin)}${locks[uid] ? "\nLOCKED" : ""}`, "person");
-      const reset = el("button", "Send reset link");
-      reset.onclick = () => sendReset(p.email).then(() => reset.textContent = "Sent", () => reset.textContent = "Not sent");
-      li.append(el("br"), reset);
-      if (uid !== OWNER) {
-        const lock = el("button", locks[uid] ? "Unlock" : "Lock");
-        lock.onclick = () => set(rootRef(db, "locks/" + uid), locks[uid] ? null : true).then(() => $("adminButton").onclick(), () => lock.textContent = "Failed");
-        li.append(" ", lock);
-      }
-      return li;
-    }));
-  } catch { $("userList").replaceChildren(el("li", "No access. Check the database rules.")); }
+    users = Object.entries((await get(rootRef(db, "profiles"))).val() || {}).sort((a, b) => b[1].created - a[1].created);
+    locks = (await get(rootRef(db, "locks"))).val() || {};
+    drawUsers();
+  } catch { $("adminNote").textContent = "No access. Publish the new database rules."; }
 };
 $("auth").onclick = () => auth.currentUser ? signOut(auth) : openLogin();
 
@@ -1522,12 +1558,15 @@ onAuthStateChanged(auth, user => {
   $("editor").replaceChildren();
   showUser(user);
   base = user && user.uid !== OWNER ? "users/" + user.uid + "/" : "";
-  $("adminButton").hidden = user?.uid !== OWNER;
+  const isAdmin = user?.email === ADMIN;
+  $("adminButton").hidden = !isAdmin;
+  users = []; $("userRows").replaceChildren(); $("adminStats").replaceChildren();
   $("smsBox").hidden = !base;
   $("smsUrl").textContent = "";
   $("admin").close();
   // While an account is being created, the sign-up step writes the profile itself
   if (user && !creating) welcome(user);
+  if (isAdmin) $("adminButton").onclick();
   if (user && base) get(ref(db, "key")).then(async found => {
     const key = found.val() || crypto.randomUUID();
     if (!found.exists()) await set(ref(db, "key"), key);
@@ -1539,7 +1578,7 @@ onAuthStateChanged(auth, user => {
     if (!$("login").open || mode === "link") openLogin();
     return;
   }
-  if (user.email) remember(user.email);
+  if (user.email && user.email !== ADMIN) remember(user.email);
   // A session that is already open needs no code
   if (!creating && !resetCode && mode !== "link" && $("login").open) $("login").close();
   const denied = () => $("status").textContent = "Access denied. Check the database rules.";
