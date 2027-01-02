@@ -385,6 +385,11 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 #homeTitle{font-size:14px}
 #list details.day>summary{font-size:13px;font-weight:600;padding:7px 0}
 #list details.day>summary b{font-size:13px}
+/* No split bars on Home or Statistics */
+.split,#split{display:none!important}
+/* Totals cards: a coloured top border instead of the small bar */
+.card::before{display:none}
+#totals .card,#totals button.card[aria-pressed=true]{border-top:4px solid var(--c)}
 </style>
 </head>
 <body>
