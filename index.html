@@ -422,6 +422,14 @@ li.ledger,#foundList li.ledger{display:block;margin:0;padding:0;border:0;border-
 #editDelete{float:right}
 #editDelete .del{position:static;display:grid;place-items:center;width:34px;height:34px;padding:0;background:none;color:var(--mute)}
 #editDelete .del.sure{background:#dc2626;color:#fff}
+li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margin:6px 0 0}
+.ledgerRow{row-gap:3px;border-radius:10px}
+.ledgerRow small{grid-column:1/-1!important;display:flex;flex-wrap:wrap;justify-content:flex-start;justify-self:stretch!important;grid-row:auto!important;align-items:center;gap:8px;margin:0;float:none;text-align:left;font-size:11px;color:var(--mute)}
+.ledgerRow small span{white-space:normal}
+.ledgerRow .tag{font-style:normal;background:#2d2570;border-radius:9px;padding:1px 8px}
+.editPair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.editPair[hidden]{display:none!important}
+.editPair label:only-child,.editPair label:has(+ label[hidden]){grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -527,13 +535,15 @@ li.ledger,#foundList li.ledger{display:block;margin:0;padding:0;border:0;border-
 <dialog id="editDialog" class="pop" aria-labelledby="editTitle">
   <h2 id="editTitle">Edit entry</h2>
   <p id="editFrom"></p>
-  <div id="editKinds">
+  <div class="editPair">
+    <label>Amount ₹<input id="editAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label id="editViaRow">Paid using<select id="editVia"></select></label>
+  </div>
+  <div id="editKinds" class="editPair">
     <label>Category<select id="editCategory"></select></label>
     <label>Sub category<select id="editSub"></select></label>
   </div>
   <label>Note<input id="editNote" maxlength="120"></label>
-  <label>Amount ₹<input id="editAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-  <label id="editViaRow">Paid using<select id="editVia"></select></label>
   <p id="editError" role="alert"></p>
   <p><button id="editSave">Save</button> <button id="editCancel">Cancel</button> <span id="editDelete"></span></p>
 </dialog>
@@ -890,7 +900,7 @@ function renderHome() {
 const yearList = y => Array.from({ length: 12 }, (_, i) => ofKind(new Date(y, i, 1))).flat();
 const setMonth = d => { $("month").value = monthKey(d); day = -1; picked = ""; openSub = null; };
 // Long lists are cut so a whole year stays quick to open
-const lines = items => [...items.slice(0, 50).map(ledgerRow), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
+const lines = (items, inCategory) => [...items.slice(0, 50).map(t => ledgerRow(t, inCategory)), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
 
 // Entries for one category or payment method, shown on the page itself
 // Home: sub categories under a category, each opened by the small arrow on its left
@@ -911,11 +921,15 @@ function homeSubs(items, id) {
 }
 
 const titleOf = t => noteOf(t) || payee(t.text) || (t.type === "income" ? parties(t.text, "income", bankName(t)).from : t.type === "expense" ? categoryOf(t) : "Investment");
-// Date, what it was, how much
-function ledgerRow(t) {
-  const li = el("li", "", "ledger"), row = el("button", "", "ledgerRow");
+// Date, what it was, how much; underneath, the sub category and where it came from
+function ledgerRow(t, inCategory) {
+  const li = el("li", "", "ledger"), row = el("button", "", "ledgerRow"), under = el("small");
   const year = t.date.getFullYear() === new Date().getFullYear() ? "" : " " + String(t.date.getFullYear()).slice(2);
-  row.append(el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) + year), el("span", titleOf(t)), el("b", money(t.amount)));
+  // Inside a category its name is already on the heading, so only the sub category is shown
+  const kindName = t.type === "expense" ? subOf(t) || (inCategory === true ? "" : categoryOf(t)) : "";
+  if (kindName) under.append(el("span", kindName));
+  under.append(el("i", sources(t).replace(/[\u2709\u{1F4AC}] /gu, ""), "tag"));
+  row.append(el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) + year), el("span", titleOf(t), "title"), el("b", money(t.amount)), under);
   row.onclick = () => openEdit(t);
   li.append(row);
   return li;
@@ -925,7 +939,7 @@ let editing_ = null;
 const option = (value, text = value) => Object.assign(el("option", text), { value });
 function fillSubs(chosen) {
   const list = subsOf($("editCategory").value);
-  $("editSub").replaceChildren(option("", list.length ? "None" : "No sub categories"), ...list.map(n => option(n)));
+  $("editSub").replaceChildren(option("", "None"), ...list.map(n => option(n)));
   $("editSub").value = list.includes(chosen) ? chosen : "";
 }
 function openEdit(t) {
@@ -980,17 +994,11 @@ $("editSave").onclick = () => {
   $("editDialog").close();
 };
 
-function entryList(mine, part) {
-  const totals = Object.entries(group(mine, t => part(t) || "Other")).sort((a, b) => b[1] - a[1]);
-  const list = items => { const ul = el("ul"); ul.append(...lines(items)); return ul; };
-  const box = el("div", "", "open");
-  // With nothing to split by, the entries show straight away
-  if (totals.length === 1 && totals[0][0] === "Other") { box.append(list(mine)); return box; }
-  box.append(...totals.flatMap(([name, value]) => {
-    const head = el("p", "", "subHead");
-    head.append(el("span", name), el("span", money(value)));
-    return [head, list(mine.filter(t => (part(t) || "Other") === name))];
-  }));
+// Every entry of a category or payment method, latest first
+function entryList(mine, inCategory) {
+  const box = el("div", "", "open"), ul = el("ul");
+  ul.append(...lines(mine, inCategory));
+  box.append(ul);
   return box;
 }
 const toggle = (type, name) => { open = open?.type === type && open.name === name ? null : { type, name, filter: "" }; render(); };
@@ -1034,7 +1042,7 @@ function renderSearch() {
   $("found").textContent = hits.length
     ? [`${hits.length} found`, ...[["expense", "spent"], ["income", "received"], ["invest", "invested"]].filter(([k]) => totals[k]).map(([k, word]) => `${money(totals[k])} ${word}`)].join(" · ")
     : "Nothing found.";
-  $("foundList").replaceChildren(...hits.slice(0, 50).map(ledgerRow), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
+  $("foundList").replaceChildren(...hits.slice(0, 50).map(t => ledgerRow(t)), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
 }
 $("search").oninput = renderSearch;
 function showSearch(open) {
@@ -1126,7 +1134,7 @@ function renderAnalytics() {
     head.setAttribute("aria-expanded", expanded);
     head.onclick = () => toggle("cat", n);
     if (spending) head.dataset.cat = n;
-    return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).reverse(), t => spending ? subOf(t) || "Other" : "")] : [head];
+    return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).sort((a, b) => b.date - a.date), true)] : [head];
   }));
   if (custom && groups.length > 1) {
     const reset = el("button", "Sort by amount", "sortReset");
@@ -1146,7 +1154,7 @@ function renderAnalytics() {
   }));
   $("paidBox").hidden = !spending || !list.length;
   $("paidList").replaceChildren();
-  if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).reverse(), categoryOf));
+  if (open?.type === "via") $("paidList").append(entryList(list.filter(t => (viaOf(t) || "Not known") === open.name).sort((a, b) => b.date - a.date)));
 }
 
 // One line per remembered payee, so a rule can be changed or removed
