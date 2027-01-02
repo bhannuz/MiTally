@@ -449,6 +449,16 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 .hints button{display:block;width:100%;overflow-wrap:anywhere;margin:0;padding:5px 8px;border-radius:8px;background:none;font-size:13px;font-weight:400;text-align:left}
 .hints button:hover{background:var(--ind)}
 .hints button[hidden]{display:none}
+li .picks .del{position:static;grid-area:auto;flex:none;align-self:center;width:28px;height:28px}
+#months.all{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#months.all button{height:auto;padding:4px 2px;align-items:center;border-radius:8px;background:var(--card);font-size:11px;font-weight:400}
+#months.all button b{font-size:12px}
+#months.all button.on{background:var(--lime);color:var(--bg)}
+#months button:disabled{opacity:.4;cursor:default}
+.repeatRow{display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:6px 8px;border-radius:8px;background:var(--bg)}
+.repeatRow span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.repeatRow button{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0}
+.repeatRow button.sure{background:#dc2626;color:#fff}
 </style>
 </head>
 <body>
@@ -852,7 +862,7 @@ function message(t) {
     li.append(el("small", skipReason(t.text)), del);
   }
   // Typed-in entries of any type can be deleted
-  if (info?.type === "income" || info?.type === "expense" || info?.manual) meta.append(trash(t));
+  if (info?.type === "income" || (info?.manual && info.type !== "expense")) meta.append(trash(t));
   if (!info) li.classList.add("raw");
   if (info?.type !== "expense") return li;
   const via = el("select"), picks = el("div", "", "picks");
@@ -870,7 +880,7 @@ function message(t) {
   via.append(...[...new Set(["", viaOf(t), ...methodNames()])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
   via.value = viaOf(t);
   via.onchange = () => save("_via/" + t.id, via.value || null);
-  picks.append(picker(categoryOf(t), subOf(t), choose), via);
+  picks.append(picker(categoryOf(t), subOf(t), choose), trash(t), via);
   li.append(picks);
   return li;
 }
@@ -1133,12 +1143,20 @@ function renderAnalytics() {
   // Spending less, or receiving more, is the good direction
   $("compare").className = view !== "year" && (total <= earlier) === spending ? "good" : "";
 
-  const values = view === "year" ? Array.from({ length: 12 }, (_, i) => sum(ofKind(new Date(y, i, 1)))) : [];
-  const max = Math.max(...values, 1), lit = y === today.getFullYear() ? today.getMonth() : values.indexOf(max);
+  // Month view offers all twelve months of the year; Year view draws them as bars
+  const values = view === "day" ? [] : Array.from({ length: 12 }, (_, i) => sum(ofKind(new Date(y, i, 1))));
+  const max = Math.max(...values, 1), lit = view === "month" ? m : y === today.getFullYear() ? today.getMonth() : values.indexOf(max);
+  $("months").className = view === "month" ? "all" : "";
   $("months").replaceChildren(...values.map((v, i) => {
-    const column = el("button", "", i === lit ? "on" : ""), fill = el("i");
-    fill.style.height = Math.max(3, v / max * 40) + "px";
-    column.append(fill, el("span", text(new Date(y, i, 1), { month: "narrow" })));
+    const column = el("button", "", i === lit ? "on" : ""), name = text(new Date(y, i, 1), { month: "short" });
+    if (view === "month") column.append(el("span", name), el("b", v ? "\u20B9" + Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(v).replace("T", "K") : "\u2013"));
+    else {
+      const fill = el("i");
+      fill.style.height = Math.max(3, v / max * 40) + "px";
+      column.append(fill, el("span", name.slice(0, 1)));
+    }
+    column.disabled = new Date(y, i, 1) > today;
+    column.setAttribute("aria-pressed", i === lit);
     column.setAttribute("aria-label", text(new Date(y, i, 1), { month: "long" }) + " " + money(v));
     column.onclick = () => { view = "month"; setMonth(new Date(y, i, 1)); open = null; render(); };
     return column;
@@ -1494,15 +1512,22 @@ function withoutPaidRepeats(list) {
 }
 function renderRepeats() {
   const rules = Object.entries(saved._repeat || {});
+  const icon = path => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
   $("repeats").replaceChildren(...rules.map(([rid, rule]) => {
-    const line = el("div", "", "rule"), stop = el("button", "Stop");
+    const line = el("div", "", "repeatRow"), edit = el("button"), del = el("button");
     const next = dueDate(rule, rule.done ?? 0).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-    line.append(el("span", `${rule.note || rule.name || rule.c || rule.type} · ${money(rule.amount)} every ${rule.every} · next ${next}`), stop);
-    let sure = false;
-    stop.onclick = () => {
-      if (!sure) { sure = true; stop.textContent = "Stop?"; return; }
+    edit.innerHTML = icon("M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4");
+    edit.setAttribute("aria-label", "Change");
+    edit.onclick = () => openAdd(true, rid);
+    const bin = icon("M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3");
+    del.innerHTML = bin;
+    del.setAttribute("aria-label", "Delete");
+    del.onclick = () => {
+      if (!del.classList.contains("sure")) { del.classList.add("sure"); del.setAttribute("aria-label", "Tap again to delete"); return; }
       save("_repeat/" + rid, null);
     };
+    del.onblur = () => { del.classList.remove("sure"); del.setAttribute("aria-label", "Delete"); };
+    line.append(el("span", `${rule.note || rule.name || rule.c || rule.type} · ${money(rule.amount)} every ${rule.every} · next ${next}`), edit, del);
     return line;
   }));
   if (!rules.length) $("repeats").append(el("small", "None yet."));
@@ -1518,7 +1543,7 @@ function renderForm() {
   $("categoryBox").replaceChildren(picker(form.c, form.sub, (c, x) => { form.c = c; form.sub = x; renderForm(); }));
 }
 $("add").onclick = () => openAdd(false);
-function openAdd(repeat) {
+function openAdd(repeat, rid) {
   form = { type: "expense", c: names().includes("Others") ? "Others" : names()[0], sub: "" };
   for (const id of ["amount", "name", "memo"]) $(id).value = "";
   $("entryError").textContent = "";
@@ -1531,6 +1556,19 @@ function openAdd(repeat) {
   if (repeat) $("date").max = "";
   $("paid").replaceChildren(...methodNames().map(n => el("option", n)));
   $("paid").value = "Cash";
+  // Changing a repeat starts from what it holds now, dated at its next turn
+  const rule = rid && saved._repeat?.[rid];
+  if (rule) {
+    const next = dateValue(dueDate(rule, rule.done ?? 0));
+    form = { type: rule.type, c: names().includes(rule.c) ? rule.c : form.c, sub: rule.s || "", rid, next };
+    $("entryTitle").textContent = "Change repeating entry";
+    $("amount").value = rule.amount;
+    $("date").value = next;
+    $("every").value = rule.every;
+    $("name").value = rule.type === "income" ? rule.name : "";
+    $("memo").value = rule.type === "income" ? rule.note || "" : rule.name;
+    if (rule.via) $("paid").value = rule.via;
+  }
   renderForm();
   $("entry").showModal();
 }
@@ -1614,7 +1652,10 @@ $("saveEntry").onclick = () => {
   }
   if (every) {
     const note = form.type === "income" ? memo : "";
-    save("_repeat/" + idFor(Date.now()), { ...item, note, every, start: date, done: 0,
+    // Same next date and frequency: the series carries on as before
+    const old = form.rid && saved._repeat?.[form.rid];
+    const same = old && date === form.next && every === old.every;
+    save("_repeat/" + (form.rid || idFor(Date.now())), { ...item, note, every, start: same ? old.start : date, done: same ? old.done ?? 0 : 0,
       ...(form.type === "expense" ? { c: form.c, s: form.sub, via: $("paid").value } : {}) });
     runRepeats();
     return $("entry").close();
