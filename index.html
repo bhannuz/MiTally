@@ -377,6 +377,14 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 #list details.day li{background:var(--bg)}
 #list details.day>.split,#list details.day>.homeCat{margin-left:18px;width:calc(100% - 18px)}
 #list details.day>ul{margin:2px 0 8px 32px;padding-left:10px;border-left:2px dashed #6366f1}
+/* Category rows show the name and amount only */
+.homeCat .track,.catHead .track{display:none}
+/* Lift the bottom tabs off the screen edge, and leave room so nothing hides behind them */
+#dock{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+#homeTitle{font-size:14px}
+#list details.day>summary{font-size:13px;font-weight:600;padding:7px 0}
+#list details.day>summary b{font-size:13px}
 </style>
 </head>
 <body>
