@@ -65,7 +65,7 @@ li button{grid-column:2;grid-row:3;justify-self:end;font-size:12px;padding:2px 1
 #list>details[data-key=expense]{border-left-color:#fb923c}
 #list>details[data-key=invest]{border-left-color:#38bdf8}
 #list>details>summary{font-size:16px;font-weight:700}
-#list details details{margin:0 0 6px 28px;padding:0 0 0 10px;border-left:2px dashed #6366f1;border-radius:0}
+#list details details{margin:0 0 6px 24px;padding:0;border:0;border-radius:0}
 #list details details>summary{font-size:12px;font-weight:400;color:var(--mute);padding:4px 0}
 #list details details ul{margin-left:0}
 li span b{display:block;font-size:17px}
@@ -399,6 +399,29 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .subRow span{color:var(--mute);text-align:left}
 .subRow b{font-weight:400}
 .subRow[aria-expanded=true] span,.subRow[aria-expanded=true] b{color:var(--ink);font-weight:600}
+/* Statistics: one line per entry */
+#analytics .catHead,#analytics .catHead[aria-expanded=true]{display:block;margin:6px 0 0;padding:8px 10px;border-radius:9px;background:#231a5c}
+#analytics .catHead::before,#analytics .catHead::after,#analytics .catHead .track,#analytics .catHead small{display:none}
+#analytics .catHead>span{display:block}
+#analytics .catHead .line{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600}
+#cats>.open,#paidList>.open{margin:0;padding:0;border:0;background:none}
+#cats ul,#paidList ul,#foundList{margin:0;padding:0;border:0;list-style:none}
+.subHead{display:flex;justify-content:space-between;gap:8px;margin:0;padding:7px 10px 2px;font-size:11px;color:var(--mute)}
+li.ledger,#foundList li.ledger{display:block;margin:0;padding:0;border:0;border-bottom:1px solid #2b2668;border-radius:0;background:none}
+.ledgerRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;margin:0;padding:7px 10px;border-radius:0;background:none;font-size:13px;font-weight:400;text-align:left}
+.ledgerRow time{position:static;font-size:11px;color:var(--mute)}
+.ledgerRow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ledgerRow b{font-weight:600}
+.ledgerRow>*{grid-area:auto!important;margin:0;padding:0}
+#editDialog label{display:block;margin-bottom:8px;font-size:12px;color:var(--mute)}
+#editDialog select,#editDialog input{display:block;width:100%;box-sizing:border-box;margin-top:3px;height:36px;border:0;border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);font-size:16px}
+#editKinds[hidden],#editViaRow[hidden]{display:none!important}
+#editFrom{margin:0 0 8px;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+#editError{margin:0;font-size:12px}
+#editDialog{max-height:90dvh;overflow:auto}
+#editDelete{float:right}
+#editDelete .del{position:static;display:grid;place-items:center;width:34px;height:34px;padding:0;background:none;color:var(--mute)}
+#editDelete .del.sure{background:#dc2626;color:#fff}
 </style>
 </head>
 <body>
@@ -501,6 +524,20 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
   </details>
 </dialog>
 
+<dialog id="editDialog" class="pop" aria-labelledby="editTitle">
+  <h2 id="editTitle">Edit entry</h2>
+  <p id="editFrom"></p>
+  <div id="editKinds">
+    <label>Category<select id="editCategory"></select></label>
+    <label>Sub category<select id="editSub"></select></label>
+  </div>
+  <label>Note<input id="editNote" maxlength="120"></label>
+  <label>Amount ₹<input id="editAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+  <label id="editViaRow">Paid using<select id="editVia"></select></label>
+  <p id="editError" role="alert"></p>
+  <p><button id="editSave">Save</button> <button id="editCancel">Cancel</button> <span id="editDelete"></span></p>
+</dialog>
+
 <dialog id="noteDialog" class="pop" aria-labelledby="noteTitle">
   <h2 id="noteTitle">Note</h2>
   <input id="noteText" maxlength="120" placeholder="e.g. Team lunch" aria-label="Note">
@@ -532,7 +569,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, linkWithCredential, EmailAuthProvider, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getDatabase, ref as rootRef, get, onValue, set, update } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
 import { build, readSheet, slot } from "./import.js";
-import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList, parseMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
+import { APPS, appOf, bankOf, CATEGORIES, categorise, merchant, manual, monthList as listMonth, parseMessage as readMessage, parties, payee, pushTime, repeats, skipReason } from "./parser.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDnO3GjPK2b2cARr8fQZJG0LKQfA0xiHPM",
@@ -719,6 +756,25 @@ function sources(t) {
 }
 
 // Your own words for a payment. A typed or imported expense starts with the text it was saved with
+// Amounts corrected by hand. Each corrected message gets its own invisible ending, so it can be told apart
+const fixed = new Map();
+const parseMessage = text => {
+  const p = readMessage(text);
+  return p && fixed.has(text) ? { ...p, amount: fixed.get(text) } : p;
+};
+const monthList = (list, date) => listMonth(list, date).map(t => fixed.has(t.text) ? { ...t, amount: fixed.get(t.text) } : t);
+function applyAmounts(list) {
+  fixed.clear();
+  let n = 0;
+  return list.map(([id, v]) => {
+    const amount = saved._amount?.[id];
+    if (!amount || manual(v.text)) return [id, v];
+    const text = v.text + "." + "\u2003".repeat(++n);
+    fixed.set(text, amount);
+    return [id, { ...v, text }];
+  });
+}
+
 function noteOf(t) {
   const typed = manual(t.text);
   return saved._note?.[t.id] ?? (typed && typed.type !== "income" ? typed.name : "") ?? "";
@@ -834,7 +890,7 @@ function renderHome() {
 const yearList = y => Array.from({ length: 12 }, (_, i) => ofKind(new Date(y, i, 1))).flat();
 const setMonth = d => { $("month").value = monthKey(d); day = -1; picked = ""; openSub = null; };
 // Long lists are cut so a whole year stays quick to open
-const lines = items => [...items.slice(0, 50).map(message), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
+const lines = items => [...items.slice(0, 50).map(ledgerRow), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
 
 // Entries for one category or payment method, shown on the page itself
 // Home: sub categories under a category, each opened by the small arrow on its left
@@ -854,6 +910,76 @@ function homeSubs(items, id) {
   return box;
 }
 
+const titleOf = t => noteOf(t) || payee(t.text) || (t.type === "income" ? parties(t.text, "income", bankName(t)).from : t.type === "expense" ? categoryOf(t) : "Investment");
+// Date, what it was, how much
+function ledgerRow(t) {
+  const li = el("li", "", "ledger"), row = el("button", "", "ledgerRow");
+  const year = t.date.getFullYear() === new Date().getFullYear() ? "" : " " + String(t.date.getFullYear()).slice(2);
+  row.append(el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) + year), el("span", titleOf(t)), el("b", money(t.amount)));
+  row.onclick = () => openEdit(t);
+  li.append(row);
+  return li;
+}
+
+let editing_ = null;
+const option = (value, text = value) => Object.assign(el("option", text), { value });
+function fillSubs(chosen) {
+  const list = subsOf($("editCategory").value);
+  $("editSub").replaceChildren(option("", list.length ? "None" : "No sub categories"), ...list.map(n => option(n)));
+  $("editSub").value = list.includes(chosen) ? chosen : "";
+}
+function openEdit(t) {
+  const spent = t.type === "expense";
+  editing_ = { t, category: spent ? categoryOf(t) : "", sub: spent ? subOf(t) : "", note: noteOf(t), via: viaOf(t), amount: t.amount };
+  $("editFrom").textContent = `From: ${parties(t.text, t.type, bankName(t)).from} · ${sources(t).replace(/[\u2709\u{1F4AC}] /gu, "")}`;
+  $("editKinds").hidden = $("editViaRow").hidden = !spent;
+  if (spent) {
+    $("editCategory").replaceChildren(...names().map(n => option(n)));
+    $("editCategory").value = editing_.category;
+    fillSubs(editing_.sub);
+    $("editVia").replaceChildren(...[...new Set(["", editing_.via, ...methodNames()])].map(n => option(n, n || "Paid using?")));
+    $("editVia").value = editing_.via;
+  }
+  $("editNote").value = editing_.note;
+  $("editAmount").value = t.amount;
+  $("editError").textContent = "";
+  $("editDelete").replaceChildren();
+  if (t.type !== "invest" || manual(t.text)) {
+    const del = trash(t), ask = del.onclick;
+    // The second tap deletes, so the window closes with it
+    del.onclick = () => { const sure = del.classList.contains("sure"); ask(); if (sure) $("editDialog").close(); };
+    $("editDelete").append(del);
+  }
+  $("editDialog").showModal();
+}
+$("editCategory").onchange = () => fillSubs("");
+$("editCancel").onclick = () => $("editDialog").close();
+// Only what was actually changed is saved
+$("editSave").onclick = () => {
+  const { t, ...was } = editing_, typed = manual(t.text);
+  const amount = Number($("editAmount").value);
+  if (!(amount > 0)) return $("editError").textContent = "Enter an amount above 0.";
+  if (t.type === "expense") {
+    const category = $("editCategory").value, chosen = $("editSub").value;
+    if (category !== was.category || chosen !== was.sub) {
+      if (typed) update(ref(db, paths[t.id]), { c: category, s: chosen }).catch(failed);
+      else {
+        if (category !== was.category) save(keyFor(t), category);
+        if (subsOf(category).length) save("_sub/" + t.id, chosen);
+        if (payeeKey(t) && chosen) save("_psub/" + payeeKey(t), chosen);
+      }
+    }
+    if ($("editVia").value !== was.via) save("_via/" + t.id, $("editVia").value || null);
+  }
+  const note = $("editNote").value.trim();
+  if (note !== was.note) save("_note/" + t.id, note);
+  if (amount !== was.amount) {
+    if (typed) update(ref(db, paths[t.id]), { amount }).catch(failed);
+    else save("_amount/" + t.id, amount);
+  }
+  $("editDialog").close();
+};
+
 function entryList(mine, part) {
   const totals = Object.entries(group(mine, t => part(t) || "Other")).sort((a, b) => b[1] - a[1]);
   const list = items => { const ul = el("ul"); ul.append(...lines(items)); return ul; };
@@ -861,11 +987,9 @@ function entryList(mine, part) {
   // With nothing to split by, the entries show straight away
   if (totals.length === 1 && totals[0][0] === "Other") { box.append(list(mine)); return box; }
   box.append(...totals.flatMap(([name, value]) => {
-    const shown = open.filter === name, row = el("button", "", "subRow");
-    row.append(el("span", (shown ? "\u25BE " : "\u25B8 ") + name), el("b", money(value)));
-    row.setAttribute("aria-expanded", shown);
-    row.onclick = () => { open.filter = shown ? "" : name; render(); };
-    return shown ? [row, list(mine.filter(t => (part(t) || "Other") === name))] : [row];
+    const head = el("p", "", "subHead");
+    head.append(el("span", name), el("span", money(value)));
+    return [head, list(mine.filter(t => (part(t) || "Other") === name))];
   }));
   return box;
 }
@@ -910,7 +1034,7 @@ function renderSearch() {
   $("found").textContent = hits.length
     ? [`${hits.length} found`, ...[["expense", "spent"], ["income", "received"], ["invest", "invested"]].filter(([k]) => totals[k]).map(([k, word]) => `${money(totals[k])} ${word}`)].join(" · ")
     : "Nothing found.";
-  $("foundList").replaceChildren(...hits.slice(0, 50).map(message), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
+  $("foundList").replaceChildren(...hits.slice(0, 50).map(ledgerRow), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
 }
 $("search").oninput = renderSearch;
 function showSearch(open) {
@@ -992,7 +1116,7 @@ function renderAnalytics() {
     const [, color] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
     const head = el("button", "", "catHead"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
     const amount = el("b", money(v));
-    top.append(el("span", n), amount);
+    top.append(el("span", (expanded ? "\u25BE " : "\u25B8 ") + n), amount);
     fill.firstChild.style.background = color;
     head.style.setProperty("--c", color);
     body.append(top, fill, el("small", `${Math.round(v / total * 100)}% of spend`));
@@ -1288,6 +1412,7 @@ function render() {
   const copies = repeats(entries);
   for (const [copy, first] of copies) paths[first] = [paths[first], paths[copy]].flat();
   entries = entries.filter(e => !copies.has(e[0]));
+  entries = applyAmounts(entries);
   renderHome(); renderAnalytics(); renderSearch(); renderRules(); renderViaRules(); renderRepeats();
   $("undoImport").hidden = !old.length;
 }
@@ -1404,7 +1529,7 @@ function runRepeats() {
 // When the bank's own message arrives for an automatic payment, the message is kept and the automatic copy hidden
 function withoutPaidRepeats(list) {
   const used = new Set();
-  const messages = inbox.map(([id, v]) => ({ id, time: pushTime(id), p: parseMessage(v.text) })).filter(m => m.p);
+  const messages = inbox.map(([id, v]) => ({ id, time: pushTime(id), p: readMessage(v.text) })).filter(m => m.p);
   return list.filter(([id, v]) => {
     const typed = manual(v.text);
     if (!typed?.auto) return true;
@@ -1781,6 +1906,7 @@ onAuthStateChanged(auth, user => {
   open = null;
   showSearch(false);
   $("noteDialog").close();
+  $("editDialog").close();
   inbox = []; inboxPaths = {}; past = {}; pending = null; saved = {}; picked = ""; day = 0; editing = -1;
   render();
   $("editor").replaceChildren();
