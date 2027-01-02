@@ -436,6 +436,9 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 #searchRow{flex-wrap:wrap}
 #stats.searching{display:none}
 #found{font-size:16px;font-weight:700}
+/* Statistics category cards: the colour runs along the top edge */
+#analytics .catHead::before{left:0;right:0;top:0;bottom:auto;width:auto;height:4px;border-radius:8px 8px 0 0}
+#analytics .catHead{padding-top:11px}
 </style>
 </head>
 <body>
@@ -468,7 +471,7 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
     <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="results" hidden><p id="found" role="status"></p><ul id="foundList"></ul></div>
     <div id="stats">
-    <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option></select></div>
+    <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option><option value="invest">Invested</option></select></div>
     <div id="total"><span id="youLabel"></span><b id="spent"></b><p id="compare"></p></div>
     <div id="split" role="img"></div>
     <div id="months"></div>
@@ -665,7 +668,7 @@ const save = (path, value) => set(ref(db, "categories/" + path), value).catch(fa
 const group = (list, key) => list.reduce((o, t) => (o[key(t)] = (o[key(t)] || 0) + t.amount, o), {});
 const ofKind = date => monthList(entries, date).filter(t => t.type === kind);
 // Spending is grouped by category, income by who sent it
-const groupOf = t => kind === "expense" ? categoryOf(t) : parties(t.text, "income", bankName(t)).from;
+const groupOf = t => kind === "expense" ? categoryOf(t) : kind === "invest" ? manual(t.text)?.name || payee(t.text) || "Investment" : parties(t.text, "income", bankName(t)).from;
 const sum = list => list.reduce((a, t) => a + t.amount, 0);
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 const short = n => n >= 1e5 ? +(n / 1e5).toFixed(1) + "L" : n >= 1e3 ? +(n / 1e3).toFixed(1) + "k" : String(Math.round(n));
@@ -1099,7 +1102,7 @@ function renderAnalytics() {
   pick.value = String(y);
   if (view === "year") $("period").textContent = y + " \u25BE";
   $("kind").value = kind;
-  $("youLabel").textContent = spending ? "You spent" : "You received";
+  $("youLabel").textContent = spending ? "You spent" : kind === "invest" ? "You invested" : "You received";
   $("spent").textContent = money(total);
 
   const previous = view === "year" ? String(y - 1) : view === "month" ? text(new Date(y, m - 1, 1), { month: "long" })
@@ -1131,7 +1134,7 @@ function renderAnalytics() {
     return part;
   }));
   $("cats").replaceChildren(...groups.flatMap(([n, v]) => {
-    const [, color] = iconFor(n), expanded = open?.type === "cat" && open.name === n;
+    const color = kind === "invest" ? "#38bdf8" : iconFor(n)[1], expanded = open?.type === "cat" && open.name === n;
     const head = el("button", "", "catHead"), body = el("span"), top = el("span", "", "line"), fill = bar(v / total);
     const amount = el("b", money(v));
     top.append(el("span", (expanded ? "\u25BE " : "\u25B8 ") + n), amount);
