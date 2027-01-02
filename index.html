@@ -446,11 +446,9 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 #catDialog [hidden],#entry #everyRow[hidden]{display:none!important}
 .hints{max-height:170px;overflow-y:auto;margin:-4px 0 10px;border:1px solid var(--ind);border-radius:10px;padding:4px}
 .hints[hidden]{display:none}
-.hints>small{display:block;padding:2px 8px;color:var(--mute);font-size:11px}
-.hints button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:0;padding:5px 8px;border-radius:8px;background:none;font-size:13px;font-weight:400;text-align:left}
+.hints button{display:block;width:100%;overflow-wrap:anywhere;margin:0;padding:5px 8px;border-radius:8px;background:none;font-size:13px;font-weight:400;text-align:left}
 .hints button:hover{background:var(--ind)}
-.hints button span{min-width:0;overflow-wrap:anywhere}
-.hints button small{display:block;font-size:11px;color:var(--mute)}
+.hints button[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -1547,62 +1545,53 @@ $("memo").onchange = () => {
 };
 $("entry").oninput = () => $("entryError").textContent = "";
 
-// Earlier entries related to what is typed: by note, payee, category or sub category. Latest first
-function related(query, type, skip) {
-  const q = query.trim().toLowerCase();
-  const found = entries.flatMap(([id, v]) => {
-    const p = parseMessage(v.text);
-    if (!p || id === skip || (type && p.type !== type)) return [];
-    const t = { id, text: v.text, date: new Date(pushTime(id)), ...p }, note = noteOf(t);
-    const group = p.type === "expense" ? [categoryOf(t), subOf(t)].filter(Boolean).join(" · ") : "";
-    const title = note || payee(t.text) || group;
-    return (q ? `${note} ${payee(t.text) || ""} ${group}`.toLowerCase().includes(q) : note) ? [{ t, title, group }] : [];
-  }).reverse();
-  // Before anything is typed, each note is offered once
-  return q ? found : found.filter((f, i) => found.findIndex(o => o.title.toLowerCase() === f.title.toLowerCase()) === i).slice(0, 5);
+// Every note written before, once each, latest first. Gathered once per visit to the box, so typing stays quick
+function pastNotes() {
+  const seen = new Map();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const [id, v] = entries[i];
+    const note = noteOf({ id, text: v.text });
+    if (note && !seen.has(note.toLowerCase())) seen.set(note.toLowerCase(), note);
+  }
+  return [...seen.values()];
 }
-function suggest(input, after, type, skip, pick) {
+function suggest(input, after) {
   const box = el("div", "", "hints");
   box.hidden = true;
   after.after(box);
-  const show = () => {
-    const list = related(input.value, type(), skip());
-    box.hidden = !list.length;
-    box.replaceChildren(el("small", input.value.trim() ? `${list.length} related` : "Used before"), ...list.slice(0, 30).map(f => {
-      const b = el("button"), words = el("span", f.title);
+  let buttons = [];
+  // Typing only hides and shows what is already there
+  const filter = () => {
+    const q = input.value.trim().toLowerCase();
+    let any = false;
+    for (const b of buttons) {
+      b.hidden = !b.textContent.toLowerCase().includes(q);
+      any ||= !b.hidden;
+    }
+    box.hidden = !any;
+  };
+  const open = () => {
+    buttons = pastNotes().map(note => {
+      const b = el("button", note);
       b.type = "button";
-      words.append(el("small", [f.t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), f.group].filter(Boolean).join(" · ")));
-      b.append(words, el("b", money(f.t.amount)));
-      b.onclick = () => { input.value = f.title; box.hidden = true; pick(f.t); };
+      b.onclick = () => { input.value = note; box.hidden = true; };
       return b;
-    }));
+    });
+    box.replaceChildren(...buttons);
+    filter();
   };
   input.autocomplete = "off";
-  input.addEventListener("input", show);
-  input.addEventListener("focus", show);
-  input.addEventListener("click", show);
-  // Pressing a suggestion must not take the cursor away first
+  input.addEventListener("focus", open);
+  input.addEventListener("click", open);
+  input.addEventListener("input", filter);
+  // Pressing a note must not take the cursor away first
   box.onpointerdown = e => e.preventDefault();
   input.addEventListener("blur", () => box.hidden = true);
   input.closest("dialog").addEventListener("close", () => box.hidden = true);
 }
-suggest($("memo"), $("memo").closest("label"), () => form.type, () => "", t => {
-  if (t.type === "expense") {
-    form.c = categoryOf(t);
-    form.sub = subOf(t);
-    if ([...$("paid").options].some(o => o.value === viaOf(t))) $("paid").value = viaOf(t);
-    renderForm();
-  }
-  if (t.type === "income") $("name").value = parties(t.text, "income", bankName(t)).from;
-  if (!$("amount").value) $("amount").value = t.amount;
-});
-// A payment already made keeps its amount and how it was paid
-suggest($("editNote"), $("editNote").closest("label"), () => editing_?.t.type, () => editing_?.t.id, t => {
-  if (t.type !== "expense") return;
-  $("editCategory").value = categoryOf(t);
-  fillSubs(subOf(t));
-});
-suggest($("noteText"), $("noteText"), () => "", () => noteFor, () => {});
+suggest($("memo"), $("memo").closest("label"));
+suggest($("editNote"), $("editNote").closest("label"));
+suggest($("noteText"), $("noteText"));
 $("cancelEntry").onclick = () => $("entry").close();
 $("saveEntry").onclick = () => {
   const amount = Number($("amount").value), date = $("date").value, now = new Date();
