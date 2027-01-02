@@ -440,6 +440,17 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 #analytics .catHead::before{display:none}
 #analytics #cats .catHead{border:0;border-top:3px solid var(--c,#94a3b8);border-radius:8px;padding-top:8px}
 #analytics #cats .catHead[aria-expanded=true]{border-radius:8px 8px 0 0}
+#editor select{width:100%}
+#catDialog label{display:block;margin-bottom:8px;font-size:12px;color:var(--mute)}
+#catDialog input{display:block;width:100%;box-sizing:border-box;margin-top:3px;height:36px;border:0;border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);font-size:16px}
+#catDialog [hidden],#entry #everyRow[hidden]{display:none!important}
+.hints{max-height:170px;overflow-y:auto;margin:-4px 0 10px;border:1px solid var(--ind);border-radius:10px;padding:4px}
+.hints[hidden]{display:none}
+.hints>small{display:block;padding:2px 8px;color:var(--mute);font-size:11px}
+.hints button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:0;padding:5px 8px;border-radius:8px;background:none;font-size:13px;font-weight:400;text-align:left}
+.hints button:hover{background:var(--ind)}
+.hints button span{min-width:0;overflow-wrap:anywhere}
+.hints button small{display:block;font-size:11px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -564,6 +575,16 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
   <p><button id="noteSave">Save</button> <button id="noteCancel">Cancel</button></p>
 </dialog>
 
+<dialog id="catDialog" class="pop" aria-labelledby="catTitle">
+  <h2 id="catTitle">Category</h2>
+  <label>Name<input id="catName" maxlength="40"></label>
+  <label>Sub categories, separated by commas<input id="catSubs" placeholder="e.g. Lunch, Dinner"></label>
+  <label>Keywords<input id="catKeys" placeholder="e.g. gym, cult"></label>
+  <label>Monthly budget ₹<input id="catBudget" type="number" min="0" inputmode="numeric"></label>
+  <p id="catError" role="alert"></p>
+  <button id="catSave">Save</button> <button id="catCancel">Cancel</button> <button id="catDelete">Delete</button>
+</dialog>
+
 <dialog id="entry" aria-labelledby="entryTitle">
   <h2 id="entryTitle">Add transaction</h2>
   <div id="entryType" class="seg" role="group" aria-label="Type">
@@ -579,7 +600,7 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
     <div><div id="categoryLabel">Category</div><div id="categoryBox"></div></div>
     <label>Paid using<select id="paid"></select></label>
   </div>
-  <label>Repeat<select id="every"><option value="">Does not repeat</option><option value="month">Every month</option><option value="year">Every year</option></select></label>
+  <label id="everyRow" hidden>Repeat<select id="every"><option value="">Does not repeat</option><option value="month">Every month</option><option value="year">Every year</option></select></label>
   <p id="entryError" role="alert"></p>
   <button id="saveEntry">Save</button> <button id="cancelEntry">Cancel</button>
 </dialog>
@@ -1270,150 +1291,70 @@ function renderRules() {
   $("rules").replaceChildren(...keys.map(line), line(""));
 }
 
-// Hold an item for a moment, then slide it to a new place
 let dragging = null, waiting = false;
-function holdToMove(box, selector, done) {
-  let timer, start, moved = false;
-  const items = () => [...box.querySelectorAll(selector)];
-  const stop = () => {
-    clearTimeout(timer);
-    // Each list finishes only its own drag
-    if (!dragging || !box.contains(dragging)) return;
-    const order = items().map(i => i.dataset.cat);
-    dragging.classList.remove("lifted");
-    dragging = null;
-    if (moved) done(order);
-    if (waiting || !moved) { waiting = false; render(); renderEditor(); }
-    // The click that follows letting go is not a tap
-    setTimeout(() => moved = false, 50);
-  };
-  box.addEventListener("pointerdown", e => {
-    const item = e.target.closest(selector);
-    if (!item || (e.target.closest("button, input, select") || item) !== item || e.button > 0) return;
-    start = e;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      dragging = item;
-      item.classList.add("lifted");
-      box.querySelectorAll(".related, .entries").forEach(x => x.remove());
-      for (const other of [...box.children]) if (box.id === "cats" && !other.matches(selector)) other.hidden = true;
-      navigator.vibrate?.(30);
-    }, 400);
-  });
-  addEventListener("pointermove", e => {
-    if (!dragging) {
-      if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 8) clearTimeout(timer);
-      return;
-    }
-    if (!box.contains(dragging)) return;
-    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(selector);
-    if (over && over !== dragging && box.contains(over)) {
-      const list = items();
-      over[list.indexOf(over) > list.indexOf(dragging) ? "after" : "before"](dragging);
-      moved = true;
-    }
-    const scroller = box.closest("dialog") || window;
-    if (e.clientY < 70) scroller.scrollBy(0, -12);
-    else if (e.clientY > innerHeight - 70) scroller.scrollBy(0, 12);
-  });
-  addEventListener("pointerup", stop);
-  addEventListener("pointercancel", stop);
-  box.addEventListener("touchmove", e => { if (dragging) e.preventDefault(); }, { passive: false });
-  box.addEventListener("contextmenu", e => { if (e.target.closest(selector)) e.preventDefault(); });
-  box.addEventListener("click", e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
-}
-// Moved names take each other's places; categories not on screen stay where they are
-function saveOrder(shown, mine) {
-  const list = catList(), queue = shown.filter(n => list.some(c => c.n === n));
-  const next = list.map(c => queue.includes(c.n) ? null : c);
-  let i = 0;
-  const merged = next.map(c => {
-    if (c) return c;
-    const name = queue[i++];
-    return list.find(x => x.n === name);
-  });
-  editing = -1;
-  save("_list", merged);
-  if (mine) save("_ordered", true);
-}
-
 function renderEditor() {
-  if (dragging) { waiting = true; return; }
-  const list = catList();
-  const grid = el("div", "", "grid");
-  grid.append(...list.map((c, i) => {
-    const tile = el("div", "", "tile"), name = el("span", c.n), actions = el("span");
-    tile.dataset.cat = c.n;
-    const dot = el("i", "", "dot");
-    dot.style.background = COLORS[i % COLORS.length];
-    name.prepend(dot);
-    const edit = el("button", "✎");
-    edit.setAttribute("aria-label", "Edit " + c.n);
-    edit.onclick = () => { editing = i; draft = { ...c, s: subsOf(c.n).join(", ") }; renderEditor(); };
-    actions.append(edit);
-    if (c.n !== "Others") {
-      const del = el("button", "×");
-      del.setAttribute("aria-label", "Remove " + c.n);
-      let sure = false;
-      del.onclick = () => {
-        if (!sure) { sure = true; del.textContent = "Remove?"; return; }
-        editing = -1;
-        save("_list", list.filter((_, j) => j !== i));
-      };
-      actions.append(" ", del);
-    }
-    tile.append(name, actions);
-    return tile;
-  }));
-  const add = el("button", "+ Add category");
-  add.onclick = () => { editing = list.length; draft = { n: "", k: "" }; renderEditor(); };
-  $("editor").replaceChildren(el("small", "Hold a category, then slide it to move it."), grid, el("p"), add);
-  if (editing < 0) return;
-
-  const form = el("div", "", "tile");
-  const field = (key, hint, type = "text") => {
-    const input = Object.assign(el("input"), { type, placeholder: hint, value: draft[key] || "" });
-    input.setAttribute("aria-label", hint);
-    input.style.background = "var(--bg)";
-    input.disabled = key === "n" && draft.n === "Others";
-    input.oninput = () => draft[key] = input.value;
-    return input;
-  };
-  const done = el("button", "Save"), cancel = el("button", "Cancel");
-  done.onclick = () => {
-    const name = draft.n.trim(), before = list[editing]?.n;
-    if (!name || list.some((c, j) => j !== editing && c.n.toLowerCase() === name.toLowerCase())) return $("note").textContent = "Enter a unique category name.";
-    const copy = [...list];
-    copy[editing] = { ...draft, n: name };
-    // Keep earlier corrections when a category is renamed
-    const next = { ...saved, _list: copy };
-    for (const key in saved) if (!key.startsWith("_") && saved[key] === before) next[key] = name;
-    next._manual = Object.fromEntries(Object.entries(saved._manual || {}).map(([id, m]) => [id, m.c === before ? { ...m, c: name } : m]));
-    // A sub category renamed in place keeps its payments
-    const was = before ? subsOf(before) : [], is = split(draft.s);
-    const renamed = new Map(was.length === is.length ? was.map((x, i) => [x, is[i]]).filter(([x, y]) => !is.includes(x) && !was.includes(y)) : []);
-    const move = (map, ok) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k, renamed.has(v) && ok(k) ? renamed.get(v) : v]));
-    next._psub = move(saved._psub, key => saved[key] === before);
-    next._sub = move(saved._sub, id => entries.some(([e, v]) => e === id && categoryOf({ id, text: v.text }) === before));
-    for (const m of Object.values(next._manual)) if (m.c === name && renamed.has(m.s)) m.s = renamed.get(m.s);
-    next._repeat = Object.fromEntries(Object.entries(saved._repeat || {}).map(([id, r]) => [id, r.c !== before ? r : { ...r, c: name, s: renamed.get(r.s) || r.s }]));
-    // Imported history follows a renamed category or sub category
-    const moved = {};
-    for (const [id, m] of Object.entries(past)) {
-      if (!before || m.c !== before) continue;
-      if (name !== before) moved[id + "/c"] = name;
-      if (renamed.has(m.s)) moved[id + "/s"] = renamed.get(m.s);
-    }
-    editing = -1;
-    $("note").textContent = "";
-    set(ref(db, "categories"), next).catch(failed);
-    if (Object.keys(moved).length) update(ref(db, "history"), moved).catch(failed);
-  };
-  cancel.onclick = () => { editing = -1; renderEditor(); };
-  form.append(field("n", "Category name"), field("k", "Keywords, e.g. gym, cult"), field("s", "Sub categories, e.g. Lunch, Dinner"), field("b", "Monthly budget ₹", "number"), done, cancel);
-  $("editor").prepend(form);
-  form.scrollIntoView?.({ block: "start" });
+  const pick = el("select"), choose = (value, text) => Object.assign(el("option", text), { value });
+  pick.setAttribute("aria-label", "Category");
+  pick.append(choose("", "Choose a category to edit"), ...catList().map(c => choose(c.n, c.n)), choose("+", "+ New category"));
+  pick.onchange = () => { if (pick.value) openCategory(pick.value === "+" ? "" : pick.value); pick.value = ""; };
+  $("editor").replaceChildren(pick);
 }
+
+let categoryBefore = "", sureDelete = false;
+function openCategory(before) {
+  const c = catList().find(c => c.n === before);
+  categoryBefore = before;
+  sureDelete = false;
+  $("catTitle").textContent = before ? "Edit category" : "New category";
+  $("catName").value = before;
+  $("catName").disabled = before === "Others";
+  $("catKeys").value = c?.k || "";
+  $("catSubs").value = before ? subsOf(before).join(", ") : "";
+  $("catBudget").value = c?.b || "";
+  $("catError").textContent = "";
+  $("catDelete").hidden = !before || before === "Others";
+  $("catDelete").textContent = "Delete";
+  $("catDialog").showModal();
+}
+$("catCancel").onclick = () => $("catDialog").close();
+$("catDelete").onclick = () => {
+  if (!sureDelete) { sureDelete = true; $("catDelete").textContent = "Tap again to delete"; return; }
+  save("_list", catList().filter(c => c.n !== categoryBefore));
+  $("catDialog").close();
+};
+$("catSave").onclick = () => {
+  const before = categoryBefore, list = catList(), name = $("catName").value.trim(), subs = split($("catSubs").value);
+  if (!name) return $("catError").textContent = "Enter a category name.";
+  if (list.some(c => c.n !== before && c.n.toLowerCase() === name.toLowerCase())) return $("catError").textContent = "That category already exists.";
+  const old = list.find(c => c.n === before);
+  const item = { ...old, n: name, k: $("catKeys").value.trim(), s: subs.join(", "), b: $("catBudget").value };
+  const copy = old ? list.map(c => c === old ? item : c) : [...list, item];
+  $("catDialog").close();
+  // A new category has nothing earlier to carry over
+  if (!old) return save("_list", copy);
+
+  // Keep earlier corrections when a category or sub category is renamed
+  const next = { ...saved, _list: copy };
+  for (const key in saved) if (!key.startsWith("_") && saved[key] === before) next[key] = name;
+  const was = subsOf(before);
+  const renamed = new Map(was.length === subs.length ? was.map((x, i) => [x, subs[i]]).filter(([x, y]) => !subs.includes(x) && !was.includes(y)) : []);
+  const newSub = x => renamed.get(x) || x;
+  const moveRecords = map => Object.fromEntries(Object.entries(map || {}).map(([id, m]) => [id, m.c !== before ? m : { ...m, c: name, s: newSub(m.s || "") }]));
+  next._manual = moveRecords(saved._manual);
+  next._repeat = moveRecords(saved._repeat);
+  next._psub = Object.fromEntries(Object.entries(saved._psub || {}).map(([k, v]) => [k, saved[k] === before ? newSub(v) : v]));
+  next._sub = Object.fromEntries(Object.entries(saved._sub || {}).map(([id, v]) =>
+    [id, entries.some(([e, x]) => e === id && categoryOf({ id, text: x.text }) === before) ? newSub(v) : v]));
+  const moved = {};
+  for (const [id, m] of Object.entries(past)) {
+    if (m.c !== before) continue;
+    if (name !== before) moved[id + "/c"] = name;
+    if (renamed.has(m.s)) moved[id + "/s"] = renamed.get(m.s);
+  }
+  // Firebase refuses empty (undefined) values, which this leaves out
+  set(ref(db, "categories"), JSON.parse(JSON.stringify(next))).catch(failed);
+  if (Object.keys(moved).length) update(ref(db, "history"), moved).catch(failed);
+};
 
 // SMS messages and typed-in entries are shown as one list
 function render() {
@@ -1566,7 +1507,10 @@ function renderRepeats() {
     };
     return line;
   }));
-  if (!rules.length) $("repeats").append(el("small", "None yet. Tap + Add and choose Repeat."));
+  if (!rules.length) $("repeats").append(el("small", "None yet."));
+  const add = el("button", "+ Add repeating entry");
+  add.onclick = () => openAdd(true);
+  $("repeats").append(el("p"), add);
 }
 
 function renderForm() {
@@ -1575,17 +1519,23 @@ function renderForm() {
   $("expenseOnly").hidden = form.type !== "expense";
   $("categoryBox").replaceChildren(picker(form.c, form.sub, (c, x) => { form.c = c; form.sub = x; renderForm(); }));
 }
-$("add").onclick = () => {
+$("add").onclick = () => openAdd(false);
+function openAdd(repeat) {
   form = { type: "expense", c: names().includes("Others") ? "Others" : names()[0], sub: "" };
   for (const id of ["amount", "name", "memo"]) $(id).value = "";
   $("entryError").textContent = "";
   $("date").value = $("date").max = dateValue(new Date());
-  $("every").value = "";
+  $("entryTitle").textContent = repeat ? "Add repeating entry" : "Add transaction";
+  $("everyRow").hidden = !repeat;
+  $("every").options[0].disabled = $("every").options[0].hidden = repeat;
+  $("every").value = repeat ? "month" : "";
+  // A repeat may start on a later date
+  if (repeat) $("date").max = "";
   $("paid").replaceChildren(...methodNames().map(n => el("option", n)));
   $("paid").value = "Cash";
   renderForm();
   $("entry").showModal();
-};
+}
 document.querySelectorAll("#entryType button").forEach(b => b.onclick = () => { form.type = b.dataset.type; renderForm(); });
 // A note that matches a payee rule fills in its category
 $("memo").onchange = () => {
@@ -1596,8 +1546,63 @@ $("memo").onchange = () => {
   renderForm();
 };
 $("entry").oninput = () => $("entryError").textContent = "";
-// A repeat may start on a later date
-$("every").onchange = () => { $("date").max = $("every").value ? "" : dateValue(new Date()); };
+
+// Earlier entries related to what is typed: by note, payee, category or sub category. Latest first
+function related(query, type, skip) {
+  const q = query.trim().toLowerCase();
+  const found = entries.flatMap(([id, v]) => {
+    const p = parseMessage(v.text);
+    if (!p || id === skip || (type && p.type !== type)) return [];
+    const t = { id, text: v.text, date: new Date(pushTime(id)), ...p }, note = noteOf(t);
+    const group = p.type === "expense" ? [categoryOf(t), subOf(t)].filter(Boolean).join(" · ") : "";
+    const title = note || payee(t.text) || group;
+    return (q ? `${note} ${payee(t.text) || ""} ${group}`.toLowerCase().includes(q) : note) ? [{ t, title, group }] : [];
+  }).reverse();
+  // Before anything is typed, each note is offered once
+  return q ? found : found.filter((f, i) => found.findIndex(o => o.title.toLowerCase() === f.title.toLowerCase()) === i).slice(0, 5);
+}
+function suggest(input, after, type, skip, pick) {
+  const box = el("div", "", "hints");
+  box.hidden = true;
+  after.after(box);
+  const show = () => {
+    const list = related(input.value, type(), skip());
+    box.hidden = !list.length;
+    box.replaceChildren(el("small", input.value.trim() ? `${list.length} related` : "Used before"), ...list.slice(0, 30).map(f => {
+      const b = el("button"), words = el("span", f.title);
+      b.type = "button";
+      words.append(el("small", [f.t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), f.group].filter(Boolean).join(" · ")));
+      b.append(words, el("b", money(f.t.amount)));
+      b.onclick = () => { input.value = f.title; box.hidden = true; pick(f.t); };
+      return b;
+    }));
+  };
+  input.autocomplete = "off";
+  input.addEventListener("input", show);
+  input.addEventListener("focus", show);
+  input.addEventListener("click", show);
+  // Pressing a suggestion must not take the cursor away first
+  box.onpointerdown = e => e.preventDefault();
+  input.addEventListener("blur", () => box.hidden = true);
+  input.closest("dialog").addEventListener("close", () => box.hidden = true);
+}
+suggest($("memo"), $("memo").closest("label"), () => form.type, () => "", t => {
+  if (t.type === "expense") {
+    form.c = categoryOf(t);
+    form.sub = subOf(t);
+    if ([...$("paid").options].some(o => o.value === viaOf(t))) $("paid").value = viaOf(t);
+    renderForm();
+  }
+  if (t.type === "income") $("name").value = parties(t.text, "income", bankName(t)).from;
+  if (!$("amount").value) $("amount").value = t.amount;
+});
+// A payment already made keeps its amount and how it was paid
+suggest($("editNote"), $("editNote").closest("label"), () => editing_?.t.type, () => editing_?.t.id, t => {
+  if (t.type !== "expense") return;
+  $("editCategory").value = categoryOf(t);
+  fillSubs(subOf(t));
+});
+suggest($("noteText"), $("noteText"), () => "", () => noteFor, () => {});
 $("cancelEntry").onclick = () => $("entry").close();
 $("saveEntry").onclick = () => {
   const amount = Number($("amount").value), date = $("date").value, now = new Date();
@@ -1614,7 +1619,7 @@ $("saveEntry").onclick = () => {
     return p?.type === item.type && p.amount === amount && dateValue(new Date(pushTime(e))) === date && who.toLowerCase() === item.name.toLowerCase();
   });
   const signature = [item.type, amount, date, item.name].join("|");
-  if (twin && form.confirmed !== signature) {
+  if (!every && twin && form.confirmed !== signature) {
     form.confirmed = signature;
     return $("entryError").textContent = "This transaction is already there. Tap Save again to add it anyway.";
   }
