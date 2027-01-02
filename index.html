@@ -401,36 +401,45 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .subRow span{color:var(--mute);text-align:left}
 .subRow b{font-weight:400}
 .subRow[aria-expanded=true] span,.subRow[aria-expanded=true] b{color:var(--ink);font-weight:600}
-/* Pill cards, on Home and Statistics */
+/* Icon rows with soft navy category headers, on Home and Statistics */
 #editCat{margin-bottom:8px}
-#editCat .pick{width:100%;text-align:left}
-#editFrom{margin:0 0 8px;font-size:13px;color:var(--mute)}
-#list details.day>.homeCat,#analytics .catHead{background:#221056;padding:11px 14px 11px 18px;margin-top:10px}
-#list details.day>.homeCat[aria-expanded=true],#analytics .catHead[aria-expanded=true]{border-radius:8px}
-.homeCat::after,#analytics .catHead::after{display:none}
+#editCat .pick,#editVia{width:100%;box-sizing:border-box;text-align:left}
+#editVia{margin-bottom:8px}
+#editVia[hidden]{display:none}
+#editFrom{margin:0 0 8px;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+#editDelete{float:right}
+#editDelete .del{display:grid;place-items:center;width:34px;height:34px;padding:0;background:none;color:var(--mute)}
+#editDelete .del.sure{background:#dc2626;color:#fff}
+#list details.day{background:none;border:0;padding:0;margin:0 0 10px}
+#list details.day>summary{padding:7px 2px}
+#list details.day>.homeCat,#analytics .catHead{background:#1f1c4f;border-radius:10px;padding:9px 12px;margin:6px 0 2px}
+#list details.day>.homeCat{margin-left:12px;width:calc(100% - 12px)}
+#list details.day>.homeCat[aria-expanded=true],#analytics .catHead[aria-expanded=true]{border-radius:10px}
+#list details.day>.homeCat::before,#analytics .catHead::before,.homeCat::after,#analytics .catHead::after{display:none}
 .homeCat small,#analytics .catHead small{display:none}
 .homeCat .line,#analytics .catHead .line{font-size:13px;font-weight:700}
 #list details.day>.open,#cats>.open{background:none;border:0;padding:0;margin:0}
+#list details.day>ul,#list details.day>.open{margin-left:24px}
+#list details.day>ul,#list details.day>.open ul,#cats ul,#paidList ul,#foundList{margin-top:0;margin-bottom:4px;padding:0;border:0;list-style:none}
 #list details.day>.open>.subRow,#cats>.open>.subRow,#paidList .subRow{background:none;justify-content:flex-start;gap:8px;padding:8px 4px}
 .subRow b{margin-left:auto}
 .subRow[aria-expanded=true] b{display:none}
 .subRow[aria-expanded=true] span{color:var(--mute);font-weight:400}
-#list details.day>ul,#list details.day>.open ul,#cats ul,#paidList ul,#foundList{margin:4px 0;padding:0;border:0;list-style:none}
-li.pill,#list details.day li.pill{display:block;position:static;margin:0 0 8px;padding:10px 12px;border:1px solid #3a2a78;border-radius:14px;background:#221056}
-li.pill .pillTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;margin:0;padding:0;background:none;border-radius:0;font-size:14px;font-weight:700;text-align:left}
-li.pill .pillTop span{min-width:0;overflow-wrap:anywhere}
-li.pill .pillTop b{padding:0;font-size:15px}
-.pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
-li.pill .chip{display:inline-block;width:auto;height:22px;margin:0;padding:0 9px;border:0;border-radius:11px;background:#2d1a66;color:var(--ink);position:static;font-size:11px;font-family:inherit;font-weight:400;line-height:22px;grid-area:auto}
-li.pill select.chip{-webkit-appearance:none;appearance:none;max-width:130px;text-overflow:ellipsis;cursor:pointer}
-li.pill .chip.paid{background:#43279a}
-li.pill .chip.date,#list details.day[data-key=today] .chip.clock,#list details.day[data-key=yesterday] .chip.clock{display:inline-block}
-li.pill .chip.clock,#list details.day[data-key=today] .chip.date,#list details.day[data-key=yesterday] .chip.date{display:none}
-#list details.day[data-key=today] li.pill .chip.clock,#list details.day[data-key=yesterday] li.pill .chip.clock{display:inline-block}
-#list details.day[data-key=today] li.pill .chip.date,#list details.day[data-key=yesterday] li.pill .chip.date{display:none}
-li.pill .del{position:static;margin-left:auto;width:28px;height:28px}
-li.pill .pills>.chip{flex:0 0 auto;width:auto}
-li.pill .pills>select.chip{field-sizing:content;max-width:130px}
+li.entry,#list li.entry,#list details.day li.entry,#foundList li.entry{display:block;margin:0;padding:0;border:0;background:none}
+li.entry .entryRow{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:5px 2px;background:none;border-radius:8px;font-size:13px;font-weight:400;text-align:left}
+li.entry .icon{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#201d55;color:var(--mute)}
+li.entry .words{flex:1;min-width:0;overflow-wrap:anywhere}
+li.entry small{display:block;float:none;margin:0;text-align:left;justify-self:start;font-size:11px;color:var(--mute)}
+li.entry .words span,li.entry small span{display:inline}
+li.entry .words>span{display:block}
+li.entry time{position:static;font-size:11px}
+li.entry .entryRow>b{flex:none;padding:3px 9px;border-radius:12px;background:#201d55;font-size:13px;font-weight:600}
+li.entry time.clock,#list details.day[data-key=today] li.entry time.date,#list details.day[data-key=yesterday] li.entry time.date{display:none}
+#list details.day[data-key=today] li.entry time.clock,#list details.day[data-key=yesterday] li.entry time.clock{display:inline}
+li.entry .kindOf{display:none!important}
+#list details.day[data-key=earlier] li.entry .kindOf{display:inline!important}
+#list details.day[data-key=earlier] li.entry time.date{display:none}
+#list details.day[data-key=earlier] li.entry time.clock{display:inline}
 </style>
 </head>
 <body>
@@ -537,8 +546,9 @@ li.pill .pills>select.chip{field-sizing:content;max-width:130px}
   <h2 id="noteTitle">Edit entry</h2>
   <p id="editFrom"></p>
   <div id="editCat"></div>
+  <select id="editVia" aria-label="Paid using"></select>
   <input id="noteText" maxlength="120" placeholder="e.g. Team lunch" aria-label="Note">
-  <p><button id="noteSave">Save</button> <button id="noteCancel">Close</button></p>
+  <p><button id="noteSave">Save</button> <button id="noteCancel">Close</button> <span id="editDelete"></span></p>
 </dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle">
@@ -761,7 +771,19 @@ let noteFor;
 function openNote(t) {
   noteFor = t.id;
   const info = parseMessage(t.text), p = parties(t.text, info.type, bankName(t));
-  $("editFrom").textContent = "From: " + p.from;
+  $("editFrom").textContent = `${money(info.amount)} · From: ${p.from} · ${sources(t).replace(/[\u2709\u{1F4AC}] /gu, "")}`;
+  const via = $("editVia");
+  via.hidden = info.type !== "expense";
+  via.replaceChildren(...[...new Set(["", viaOf(t), ...methodNames()])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+  via.value = viaOf(t);
+  via.onchange = () => save("_via/" + t.id, via.value || null);
+  $("editDelete").replaceChildren();
+  if (info.type !== "invest" || info.manual) {
+    const del = trash(t), ask = del.onclick;
+    // The second tap deletes, so the box closes with it
+    del.onclick = () => { const sure = del.classList.contains("sure"); ask(); if (sure) $("noteDialog").close(); };
+    $("editDelete").append(del);
+  }
   const showCategory = (category, chosen) => $("editCat").replaceChildren(picker(category, chosen, (c, x) => {
     recategorise(t, c, x);
     showCategory(c, x);
@@ -783,33 +805,27 @@ function recategorise(t, category, chosen) {
   if (payeeKey(t) && chosen) save("_psub/" + payeeKey(t), chosen);
 }
 
-// Pill card: what and how much, then when, paid using and where it came from
-function pillCard(t, info) {
-  const li = el("li", "", "pill"), p = parties(t.text, info.type, bankName(t));
-  const title = noteOf(t) || payee(t.text) || (info.type === "income" ? p.from : info.type === "expense" ? categoryOf(t) : "Investment");
-  const top = el("button", "", "pillTop"), pills = el("div", "", "pills");
-  top.append(el("span", title), el("b", money(info.amount)));
-  top.setAttribute("aria-label", `Edit ${title}, ${money(info.amount)}`);
-  top.onclick = () => openNote(t);
-  pills.append(el("time", t.date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }), "chip clock"),
-    el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }), "chip date"));
-  if (info.type === "expense") {
-    const via = el("select", "", "chip paid");
-    via.setAttribute("aria-label", "Paid using");
-    via.append(...[...new Set(["", viaOf(t), ...methodNames()])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
-    via.value = viaOf(t);
-    via.onchange = () => save("_via/" + t.id, via.value || null);
-    pills.append(via);
-  } else pills.append(el("span", info.type === "income" ? p.to : p.from, "chip paid"));
-  pills.append(el("span", sources(t).replace(/[\u2709\u{1F4AC}] /gu, ""), "chip"));
-  if (info.type !== "invest" || info.manual) pills.append(trash(t));
-  li.append(top, pills);
+// Icon row: what it was, how it was paid and when, then the amount. Tapping opens everything else
+function entryRow(t, info) {
+  const li = el("li", "", "entry"), p = parties(t.text, info.type, bankName(t)), spent = info.type === "expense";
+  const title = noteOf(t) || payee(t.text) || (info.type === "income" ? p.from : spent ? categoryOf(t) : "Investment");
+  const named = spent ? iconFor(subOf(t) || categoryOf(t)) : iconFor(title);
+  const icon = el("i", "", "icon"), words = el("span", "", "words"), meta = el("small"), row = el("button", "", "entryRow");
+  icon.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${(named[0] || !spent ? named : iconFor(categoryOf(t)))[2]}"/></svg>`;
+  if (spent) meta.append(el("span", categoryOf(t) + " · ", "kindOf"));
+  meta.append(el("span", (spent ? viaOf(t) || "Paid using?" : info.type === "income" ? p.to : p.from) + " · "),
+    el("time", t.date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }), "clock"),
+    el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }), "date"));
+  words.append(el("span", title), meta);
+  row.append(icon, words, el("b", money(info.amount)));
+  row.onclick = () => openNote(t);
+  li.append(row);
   return li;
 }
 
 function message(t) {
   const info = parseMessage(t.text);
-  if (info) return pillCard(t, info);
+  if (info) return entryRow(t, info);
   // What is left are messages that are not payments
   const li = el("li", "", "raw"), head = el("span", t.text), meta = el("div", "", "meta");
   meta.append(el("span", sources(t), "from"), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
@@ -863,8 +879,12 @@ function renderHome() {
   $("list").replaceChildren(...periods.flatMap(([key, title, match]) => {
     const mine = items.filter(match);
     if (!mine.length) return [];
-    const amounts = group(mine, nameOf), total = sum(mine);
-    const groups = Object.entries(amounts).sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
+    // Earlier days are listed by date, newest first; today and yesterday by category
+    const byDate = key === "earlier";
+    const groupName = byDate ? t => t.date.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : nameOf;
+    const amounts = group(mine, groupName), total = sum(mine);
+    const groups = Object.entries(amounts);
+    if (!byDate) groups.sort((a, b) => custom ? place(a[0]) - place(b[0]) : b[1] - a[1]);
     const day = el("details", "", "day"), head = el("summary", title);
     // Today starts open all the way down to its entries
     day.open = openDays.get(key) ?? key === "today";
@@ -879,7 +899,7 @@ function renderHome() {
       return part;
     }));
     day.append(head, split, ...groups.flatMap(([n, v]) => {
-      const list = mine.filter(t => nameOf(t) === n), id = homeType + "|" + key + "|" + n, expanded = openCats.get(id) ?? key === "today";
+      const list = mine.filter(t => groupName(t) === n), id = homeType + "|" + key + "|" + n, expanded = openCats.get(id) ?? key === "today";
       const button = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(v / total);
       const label = el("span", n + " ");
       button.style.setProperty("--c", color(n));
@@ -890,7 +910,10 @@ function renderHome() {
       button.setAttribute("aria-expanded", expanded);
       button.onclick = () => { openCats.set(id, !expanded); render(); };
       if (!expanded) return [button];
-      return [button, homeSubs(list, id)];
+      if (!byDate) return [button, homeSubs(list, id)];
+      const ul = el("ul");
+      ul.append(...list.map(message));
+      return [button, ul];
     }));
     return [day];
   }));
