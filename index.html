@@ -401,6 +401,36 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .subRow span{color:var(--mute);text-align:left}
 .subRow b{font-weight:400}
 .subRow[aria-expanded=true] span,.subRow[aria-expanded=true] b{color:var(--ink);font-weight:600}
+/* Pill cards, on Home and Statistics */
+#editCat{margin-bottom:8px}
+#editCat .pick{width:100%;text-align:left}
+#editFrom{margin:0 0 8px;font-size:13px;color:var(--mute)}
+#list details.day>.homeCat,#analytics .catHead{background:#221056;padding:11px 14px 11px 18px;margin-top:10px}
+#list details.day>.homeCat[aria-expanded=true],#analytics .catHead[aria-expanded=true]{border-radius:8px}
+.homeCat::after,#analytics .catHead::after{display:none}
+.homeCat small,#analytics .catHead small{display:none}
+.homeCat .line,#analytics .catHead .line{font-size:13px;font-weight:700}
+#list details.day>.open,#cats>.open{background:none;border:0;padding:0;margin:0}
+#list details.day>.open>.subRow,#cats>.open>.subRow,#paidList .subRow{background:none;justify-content:flex-start;gap:8px;padding:8px 4px}
+.subRow b{margin-left:auto}
+.subRow[aria-expanded=true] b{display:none}
+.subRow[aria-expanded=true] span{color:var(--mute);font-weight:400}
+#list details.day>ul,#list details.day>.open ul,#cats ul,#paidList ul,#foundList{margin:4px 0;padding:0;border:0;list-style:none}
+li.pill,#list details.day li.pill{display:block;position:static;margin:0 0 8px;padding:10px 12px;border:1px solid #3a2a78;border-radius:14px;background:#221056}
+li.pill .pillTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;margin:0;padding:0;background:none;border-radius:0;font-size:14px;font-weight:700;text-align:left}
+li.pill .pillTop span{min-width:0;overflow-wrap:anywhere}
+li.pill .pillTop b{padding:0;font-size:15px}
+.pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+li.pill .chip{display:inline-block;width:auto;height:22px;margin:0;padding:0 9px;border:0;border-radius:11px;background:#2d1a66;color:var(--ink);position:static;font-size:11px;font-family:inherit;font-weight:400;line-height:22px;grid-area:auto}
+li.pill select.chip{-webkit-appearance:none;appearance:none;max-width:130px;text-overflow:ellipsis;cursor:pointer}
+li.pill .chip.paid{background:#43279a}
+li.pill .chip.date,#list details.day[data-key=today] .chip.clock,#list details.day[data-key=yesterday] .chip.clock{display:inline-block}
+li.pill .chip.clock,#list details.day[data-key=today] .chip.date,#list details.day[data-key=yesterday] .chip.date{display:none}
+#list details.day[data-key=today] li.pill .chip.clock,#list details.day[data-key=yesterday] li.pill .chip.clock{display:inline-block}
+#list details.day[data-key=today] li.pill .chip.date,#list details.day[data-key=yesterday] li.pill .chip.date{display:none}
+li.pill .del{position:static;margin-left:auto;width:28px;height:28px}
+li.pill .pills>.chip{flex:0 0 auto;width:auto}
+li.pill .pills>select.chip{field-sizing:content;max-width:130px}
 </style>
 </head>
 <body>
@@ -504,9 +534,11 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 </dialog>
 
 <dialog id="noteDialog" class="pop" aria-labelledby="noteTitle">
-  <h2 id="noteTitle">Note</h2>
+  <h2 id="noteTitle">Edit entry</h2>
+  <p id="editFrom"></p>
+  <div id="editCat"></div>
   <input id="noteText" maxlength="120" placeholder="e.g. Team lunch" aria-label="Note">
-  <p><button id="noteSave">Save</button> <button id="noteCancel">Cancel</button></p>
+  <p><button id="noteSave">Save</button> <button id="noteCancel">Close</button></p>
 </dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle">
@@ -728,6 +760,14 @@ function noteOf(t) {
 let noteFor;
 function openNote(t) {
   noteFor = t.id;
+  const info = parseMessage(t.text), p = parties(t.text, info.type, bankName(t));
+  $("editFrom").textContent = "From: " + p.from;
+  const showCategory = (category, chosen) => $("editCat").replaceChildren(picker(category, chosen, (c, x) => {
+    recategorise(t, c, x);
+    showCategory(c, x);
+  }));
+  $("editCat").hidden = info.type !== "expense";
+  if (info.type === "expense") showCategory(categoryOf(t), subOf(t));
   $("noteText").value = noteOf(t);
   $("noteDialog").showModal();
 }
@@ -735,49 +775,51 @@ $("noteCancel").onclick = () => $("noteDialog").close();
 $("noteSave").onclick = () => { save("_note/" + noteFor, $("noteText").value.trim()); $("noteDialog").close(); };
 $("noteText").onkeydown = e => { if (e.key === "Enter") $("noteSave").click(); };
 
+function recategorise(t, category, chosen) {
+  if (manual(t.text)) return update(ref(db, paths[t.id]), { c: category, s: chosen || "" }).catch(failed);
+  save(keyFor(t), category);
+  // "" records that this payment has no sub category, whatever the payee's usual one is
+  if (subsOf(category).length) save("_sub/" + t.id, chosen);
+  if (payeeKey(t) && chosen) save("_psub/" + payeeKey(t), chosen);
+}
+
+// Pill card: what and how much, then when, paid using and where it came from
+function pillCard(t, info) {
+  const li = el("li", "", "pill"), p = parties(t.text, info.type, bankName(t));
+  const title = noteOf(t) || payee(t.text) || (info.type === "income" ? p.from : info.type === "expense" ? categoryOf(t) : "Investment");
+  const top = el("button", "", "pillTop"), pills = el("div", "", "pills");
+  top.append(el("span", title), el("b", money(info.amount)));
+  top.setAttribute("aria-label", `Edit ${title}, ${money(info.amount)}`);
+  top.onclick = () => openNote(t);
+  pills.append(el("time", t.date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }), "chip clock"),
+    el("time", t.date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }), "chip date"));
+  if (info.type === "expense") {
+    const via = el("select", "", "chip paid");
+    via.setAttribute("aria-label", "Paid using");
+    via.append(...[...new Set(["", viaOf(t), ...methodNames()])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
+    via.value = viaOf(t);
+    via.onchange = () => save("_via/" + t.id, via.value || null);
+    pills.append(via);
+  } else pills.append(el("span", info.type === "income" ? p.to : p.from, "chip paid"));
+  pills.append(el("span", sources(t).replace(/[\u2709\u{1F4AC}] /gu, ""), "chip"));
+  if (info.type !== "invest" || info.manual) pills.append(trash(t));
+  li.append(top, pills);
+  return li;
+}
+
 function message(t) {
-  const li = el("li");
-  const info = parseMessage(t.text), head = el("span", info ? "" : t.text);
-  if (info) {
-    const p = parties(t.text, info.type, bankName(t));
-    const written = noteOf(t), who = el("div", "", "who"), edit = el("button", written ? "Note: " + written : "+ Note", "noteButton");
-    edit.onclick = () => openNote(t);
-    who.append(el("span", "From: " + p.from), edit);
-    head.append(el("b", money(info.amount)), who);
-  }
-  const meta = el("div", "", "meta");
+  const info = parseMessage(t.text);
+  if (info) return pillCard(t, info);
+  // What is left are messages that are not payments
+  const li = el("li", "", "raw"), head = el("span", t.text), meta = el("div", "", "meta");
   meta.append(el("span", sources(t), "from"), el("time", t.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
-  li.append(meta, head);
-  if (!parseMessage(t.text)) {
-    const del = el("button", "Delete");
-    let sure = false;
-    del.onclick = () => {
-      if (!sure) { sure = true; del.textContent = "Tap again to delete"; return; }
-      set(ref(db, paths[t.id]), null).catch(() => $("status").textContent = "Not deleted. Check the database rules.");
-    };
-    li.append(el("small", skipReason(t.text)), del);
-  }
-  // Typed-in entries of any type can be deleted
-  if (info?.type === "income" || info?.type === "expense" || info?.manual) meta.append(trash(t));
-  if (!info) li.classList.add("raw");
-  if (info?.type !== "expense") return li;
-  const via = el("select"), picks = el("div", "", "picks");
-  const typed = manual(t.text);
-  via.setAttribute("aria-label", "Paid using");
-  const choose = (category, chosen) => {
-    if (typed) {
-      return update(ref(db, paths[t.id]), { c: category, s: chosen || "" }).catch(failed);
-    }
-    save(keyFor(t), category);
-    // "" records that this payment has no sub category, whatever the payee's usual one is
-    if (subsOf(category).length) save("_sub/" + t.id, chosen);
-    if (payeeKey(t) && chosen) save("_psub/" + payeeKey(t), chosen);
+  const del = el("button", "Delete");
+  let sure = false;
+  del.onclick = () => {
+    if (!sure) { sure = true; del.textContent = "Tap again to delete"; return; }
+    set(ref(db, paths[t.id]), null).catch(() => $("status").textContent = "Not deleted. Check the database rules.");
   };
-  via.append(...[...new Set(["", viaOf(t), ...methodNames()])].map(a => Object.assign(el("option", a || "Paid using?"), { value: a })));
-  via.value = viaOf(t);
-  via.onchange = () => save("_via/" + t.id, via.value || null);
-  picks.append(picker(categoryOf(t), subOf(t), choose), via);
-  li.append(picks);
+  li.append(meta, head, el("small", skipReason(t.text)), del);
   return li;
 }
 
@@ -826,6 +868,7 @@ function renderHome() {
     const day = el("details", "", "day"), head = el("summary", title);
     // Today starts open all the way down to its entries
     day.open = openDays.get(key) ?? key === "today";
+    day.dataset.key = key;
     day.ontoggle = () => openDays.set(key, day.open);
     head.append(el("b", money(total)));
     const split = el("div", "", "split");
