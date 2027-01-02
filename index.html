@@ -430,6 +430,12 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 .editPair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .editPair[hidden]{display:none!important}
 .editPair label:only-child,.editPair label:has(+ label[hidden]){grid-column:1/-1}
+#list li>span:not(.raw){display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:10px}
+#list li>span>b{flex:none;margin-left:auto;text-align:right;white-space:nowrap}
+#list li>span>.who{flex:1;min-width:0}
+#searchRow{flex-wrap:wrap}
+#stats.searching{display:none}
+#found{font-size:16px;font-weight:700}
 </style>
 </head>
 <body>
@@ -459,9 +465,9 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
     <input id="search" type="search" placeholder="Search" aria-label="Search entries" hidden>
     <button id="searchToggle" aria-label="Search" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
     </div>
+    <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="results" hidden><p id="found" role="status"></p><ul id="foundList"></ul></div>
     <div id="stats">
-    <div id="stepper"><button id="prev" aria-label="Previous">&#8249;</button><label><b id="period"></b><input id="jump" aria-label="Jump to date"><select id="yearPick" aria-label="Choose year"></select></label><button id="next" aria-label="Next">&#8250;</button></div>
     <div id="kindRow"><select id="kind" aria-label="Show"><option value="expense">Spent</option><option value="income">Received</option></select></div>
     <div id="total"><span id="youLabel"></span><b id="spent"></b><p id="compare"></p></div>
     <div id="split" role="img"></div>
@@ -611,7 +617,8 @@ $("month").value = monthKey(new Date());
 // day: 0 = today, -1 = whole month, otherwise a date in the chosen month
 $("month").onchange = () => { picked = ""; day = -1; render(); };
 
-const catList = () => saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" }));
+const byName = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
+const catList = () => [...(saved._list || CATEGORIES.map(n => ({ n, d: n, k: "" })))].sort((a, b) => byName(a.n, b.n));
 const names = () => catList().map(c => c.n);
 const colorOf = name => COLORS[Math.max(0, names().indexOf(name)) % COLORS.length];
 const clean = key => key.replace(/[.#$\[\]\/]/g, " ");
@@ -619,7 +626,7 @@ const payeeKey = t => clean(payee(t.text).toLowerCase());
 const keyFor = t => payeeKey(t) || t.id;
 const FOOD_SUBS = "Breakfast, Lunch, Dinner, Beverages, Snacks";
 const split = text => [...new Set(String(text || "").split(",").map(w => w.trim()).filter(Boolean))];
-const subsOf = name => { const c = catList().find(c => c.n === name); return split(c?.s ?? (c?.d === "Food" ? FOOD_SUBS : "")); };
+const subsOf = name => { const c = catList().find(c => c.n === name); return split(c?.s ?? (c?.d === "Food" ? FOOD_SUBS : "")).sort(byName); };
 // This payment's own choice first, then what was last chosen for the same payee
 function subOf(t) {
   const list = subsOf(categoryOf(t)), typed = manual(t.text);
@@ -908,7 +915,7 @@ const openSubs = new Set();
 function homeSubs(items, id) {
   const name = t => (t.type === "expense" && subOf(t)) || "Other";
   const entriesOf = rows => { const ul = el("ul"); ul.append(...rows.map(message)); return ul; };
-  const box = el("div", "", "open"), totals = Object.entries(group(items, name)).sort((a, b) => b[1] - a[1]);
+  const box = el("div", "", "open"), totals = Object.entries(group(items, name)).sort((a, b) => byName(a[0], b[0]));
   if (totals.length === 1 && totals[0][0] === "Other") { box.append(entriesOf(items)); return box; }
   box.append(...totals.flatMap(([sub, value]) => {
     const key = id + "|" + sub, shown = openSubs.has(key), row = el("button", "", "subRow");
@@ -1024,12 +1031,18 @@ function dayInView() {
 }
 
 // Searches every entry, whatever the period: notes, names, categories and the message itself
+// Whether a date falls in the Day, Month or Year on screen
+function inPeriod(date) {
+  const shown = month();
+  if (view === "year") return date.getFullYear() === shown.getFullYear();
+  return monthKey(date) === monthKey(shown) && (view !== "day" || date.getDate() === dayInView());
+}
 function renderSearch() {
   const query = $("search").value.trim().toLowerCase(), terms = query.split(/\s+/).filter(Boolean);
   const all = entries.flatMap(([id, v]) => {
     const p = parseMessage(v.text);
     return p ? [{ id, text: v.text, date: new Date(pushTime(id)), ...p }] : [];
-  });
+  }).filter(t => inPeriod(t.date));
   $("results").hidden = !terms.length;
   $("stats").hidden = !!terms.length;
   if (!terms.length) return $("foundList").replaceChildren();
@@ -1042,12 +1055,12 @@ function renderSearch() {
   $("found").textContent = hits.length
     ? [`${hits.length} found`, ...[["expense", "spent"], ["income", "received"], ["invest", "invested"]].filter(([k]) => totals[k]).map(([k, word]) => `${money(totals[k])} ${word}`)].join(" · ")
     : "Nothing found.";
+  $("found").textContent = $("period").textContent.replace(" \u25BE", "") + ": " + $("found").textContent;
   $("foundList").replaceChildren(...hits.slice(0, 50).map(t => ledgerRow(t)), ...(hits.length > 50 ? [el("li", `50 of ${hits.length} shown. Add another word to narrow it.`)] : []));
 }
 $("search").oninput = renderSearch;
 function showSearch(open) {
   $("search").hidden = !open;
-  $("view").hidden = open;
   $("searchToggle").setAttribute("aria-expanded", open);
   if (!open) $("search").value = "";
   renderSearch();
@@ -1108,10 +1121,7 @@ function renderAnalytics() {
     return column;
   }));
 
-  // Your own order once you have moved a category, otherwise largest first
-  const custom = spending && saved._ordered, place = n => { const i = names().indexOf(n); return i < 0 ? 999 : i; };
-  const byAmount = Object.entries(group(list, groupOf)).sort((a, b) => b[1] - a[1]);
-  const groups = custom ? [...byAmount].sort((a, b) => place(a[0]) - place(b[0])) : byAmount;
+  const groups = Object.entries(group(list, groupOf)).sort((a, b) => byName(a[0], b[0]));
   $("split").hidden = !total;
   $("split").setAttribute("aria-label", groups.map(([n, v]) => `${n} ${Math.round(v / total * 100)}%`).join(", "));
   $("split").replaceChildren(...groups.map(([n, v]) => {
@@ -1136,11 +1146,6 @@ function renderAnalytics() {
     if (spending) head.dataset.cat = n;
     return expanded ? [head, entryList(list.filter(t => groupOf(t) === n).sort((a, b) => b.date - a.date), true)] : [head];
   }));
-  if (custom && groups.length > 1) {
-    const reset = el("button", "Sort by amount", "sortReset");
-    reset.onclick = () => save("_ordered", null);
-    $("cats").append(reset);
-  }
   if (!list.length) $("cats").append(el("p", "Nothing recorded for this period."));
 
   const methods = Object.entries(group(list, t => viaOf(t) || "Not known")).sort((a, b) => b[1] - a[1]);
@@ -1327,8 +1332,6 @@ function saveOrder(shown, mine) {
   save("_list", merged);
   if (mine) save("_ordered", true);
 }
-holdToMove($("cats"), ".catHead[data-cat]", order => kind === "expense" && saveOrder(order, true));
-holdToMove($("editor"), ".grid > .tile", order => saveOrder(order, false));
 
 function renderEditor() {
   if (dragging) { waiting = true; return; }
