@@ -436,9 +436,10 @@ li.ledger,#foundList li.ledger{border:1px solid #4a40a0;border-radius:10px;margi
 #searchRow{flex-wrap:wrap}
 #stats.searching{display:none}
 #found{font-size:16px;font-weight:700}
-/* Statistics category cards: the colour runs along the top edge */
-#analytics .catHead::before{left:0;right:0;top:0;bottom:auto;width:auto;height:4px;border-radius:8px 8px 0 0}
-#analytics .catHead{padding-top:11px}
+/* Statistics category cards: one coloured line on top, drawn like the How you paid cards */
+#analytics .catHead::before{display:none}
+#analytics #cats .catHead{border:0;border-top:3px solid var(--c,#94a3b8);border-radius:8px;padding-top:8px}
+#analytics #cats .catHead[aria-expanded=true]{border-radius:8px 8px 0 0}
 </style>
 </head>
 <body>
