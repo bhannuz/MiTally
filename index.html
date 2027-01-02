@@ -390,6 +390,17 @@ body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 /* Totals cards: a coloured top border instead of the small bar */
 .card::before{display:none}
 #totals .card,#totals button.card[aria-pressed=true]{border-top:4px solid var(--c)}
+/* Accent cards: the colour edge sits beside the category name only, never beside sub categories */
+#list details.day>.homeCat,#analytics .catHead{position:relative;width:100%;margin:6px 0 0;padding:8px 30px 8px 16px;background:var(--card);border-radius:8px}
+#list details.day>.homeCat::before,#analytics .catHead::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:8px 0 0 8px;background:var(--c,#94a3b8)}
+.homeCat::after,#analytics .catHead::after{content:"\203A";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:18px}
+.homeCat[aria-expanded=true]::after,#analytics .catHead[aria-expanded=true]::after{transform:translateY(-50%) rotate(90deg)}
+#list details.day>.homeCat[aria-expanded=true],#analytics .catHead[aria-expanded=true]{border-radius:8px 8px 0 0}
+#list details.day>.open,#cats>.open{margin:0;padding:0 10px 4px 16px;background:var(--card);border-radius:0 0 8px 8px;border-top:1px solid var(--ind)}
+#list details.day>.open>.subRow,#cats>.open>.subRow{background:none;margin:0;padding:7px 0;border-radius:0;font-size:13px}
+.subRow span{color:var(--mute);text-align:left}
+.subRow b{font-weight:400}
+.subRow[aria-expanded=true] span,.subRow[aria-expanded=true] b{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -827,7 +838,8 @@ function renderHome() {
     day.append(head, split, ...groups.flatMap(([n, v]) => {
       const list = mine.filter(t => nameOf(t) === n), id = homeType + "|" + key + "|" + n, expanded = openCats.get(id) ?? key === "today";
       const button = el("button", "", "homeCat"), top = el("span", "", "line"), fill = bar(v / total);
-      const label = el("span", (expanded ? "▾ " : "▸ ") + n + " ");
+      const label = el("span", n + " ");
+      button.style.setProperty("--c", color(n));
       label.append(el("small", String(list.length)));
       top.append(label, el("b", money(v)));
       fill.firstChild.style.background = color(n);
@@ -835,9 +847,7 @@ function renderHome() {
       button.setAttribute("aria-expanded", expanded);
       button.onclick = () => { openCats.set(id, !expanded); render(); };
       if (!expanded) return [button];
-      const ul = el("ul");
-      ul.append(...list.map(message));
-      return [button, ul];
+      return [button, homeSubs(list, id)];
     }));
     return [day];
   }));
@@ -861,6 +871,23 @@ const setMonth = d => { $("month").value = monthKey(d); day = -1; picked = ""; o
 const lines = items => [...items.slice(0, 50).map(message), ...(items.length > 50 ? [el("li", `50 of ${items.length} shown. Pick a month or day to see the rest.`)] : [])];
 
 // Entries for one category or payment method, shown on the page itself
+// Home: sub categories under a category, each opened by the small arrow on its left
+const openSubs = new Set();
+function homeSubs(items, id) {
+  const name = t => (t.type === "expense" && subOf(t)) || "Other";
+  const entriesOf = rows => { const ul = el("ul"); ul.append(...rows.map(message)); return ul; };
+  const box = el("div", "", "open"), totals = Object.entries(group(items, name)).sort((a, b) => b[1] - a[1]);
+  if (totals.length === 1 && totals[0][0] === "Other") { box.append(entriesOf(items)); return box; }
+  box.append(...totals.flatMap(([sub, value]) => {
+    const key = id + "|" + sub, shown = openSubs.has(key), row = el("button", "", "subRow");
+    row.append(el("span", (shown ? "\u25BE " : "\u25B8 ") + sub), el("b", money(value)));
+    row.setAttribute("aria-expanded", shown);
+    row.onclick = () => { shown ? openSubs.delete(key) : openSubs.add(key); render(); };
+    return shown ? [row, entriesOf(items.filter(t => name(t) === sub))] : [row];
+  }));
+  return box;
+}
+
 function entryList(mine, part) {
   const totals = Object.entries(group(mine, t => part(t) || "Other")).sort((a, b) => b[1] - a[1]);
   const list = items => { const ul = el("ul"); ul.append(...lines(items)); return ul; };
@@ -1001,7 +1028,8 @@ function renderAnalytics() {
     const amount = el("b", money(v));
     top.append(el("span", n), amount);
     fill.firstChild.style.background = color;
-    body.append(top, fill, el("small", `${Math.round(v / total * 100)}%`));
+    head.style.setProperty("--c", color);
+    body.append(top, fill, el("small", `${Math.round(v / total * 100)}% of spend`));
     const limit = view === "month" && spending && Number(catList().find(c => c.n === n)?.b) || 0;
     if (limit) body.append(el("small", ` of total · budget ${money(limit)}`));
     head.append(body);
